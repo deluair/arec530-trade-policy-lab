@@ -569,6 +569,12 @@ footer { padding: 30px 0 40px; color: var(--muted); font-size: .85rem; }
       </tbody>
     </table>
   </div>
+  <div class="section-head" style="margin-top:24px">
+    <h3>2026 live trade-policy benchmarks (verified 25 Dec 2026)</h3>
+    <p>Primary-source statutory tariffs, TRQs, and global trade baselines showing how these textbook instruments operate in 2026.</p>
+  </div>
+  <div class="model-map" id="benchmarks-2026"></div>
+  <p class="note" id="benchmarks-source"></p>
 </section>
 
 <section id="pitfalls">
@@ -624,7 +630,7 @@ footer { padding: 30px 0 40px; color: var(--muted); font-size: .85rem; }
 "use strict";
 
 const {
-  IMP, EXP, DEFAULT, PRESETS, LECTURE_FOR,
+  IMP, EXP, DEFAULT, PRESETS, LECTURE_FOR, POLICY_BENCHMARKS_2026,
   solve, optimalPolicy, fmt, usd, signed, instrument, niceTicks,
   solvePractice, PR_VARIANTS, parseNum, computeSoyMetrics
 } = window.TradePolicyModel;
@@ -774,8 +780,12 @@ function drawImportWorld(r) {
     }
     if (st.policy === "trq" && r.regime !== "slack") {
       cg += pathL(f, [[0, r.P0], [Om, r.P0], [Om, r.P0 + t], [100, r.P0 + t]], "curve policy");
-      const ly = Math.max(M.t + 14, Math.min(esY - 16, Math.min(H - M.b - 6, f.y(r.P0 + t) - 7)));
-      lbl += `<text class="clabel shift" x="${f.x(100) - 2}" y="${ly.toFixed(1)}" text-anchor="end">ES′ (TRQ)</text>`;
+      if (r.P0 + t <= IMP.pmax) {
+        const ly = Math.max(M.t + 14, Math.min(esY - 16, Math.min(H - M.b - 6, f.y(r.P0 + t) - 7)));
+        lbl += `<text class="clabel shift" x="${f.x(100) - 2}" y="${ly.toFixed(1)}" text-anchor="end">ES′ (TRQ)</text>`;
+      } else {
+        lbl += `<text class="clabel shift" x="${f.x(100) - 2}" y="${M.t + 14}" text-anchor="end">ES′ (TRQ) = ${usd(r.P0 + t)} (above axis)</text>`;
+      }
     }
   } else {
     cg += line(f, 0, 30, 100, 80, "curve");
@@ -826,7 +836,9 @@ function drawImportWorld(r) {
   if (st.policy === "trq" && r.regime === "over" && Om > 0) s += `<text class="tick name" x="${f.x(Om)}" y="${H - M.b + 41}" text-anchor="middle">Ω</text>`;
   document.getElementById("svg-world").innerHTML = s;
   document.getElementById("cap-world").innerHTML = r.L
-    ? `<b>Trade market.</b> Imports fall ${fmt(r.Q0m)} → ${fmt(r.Qm)}. Foreign exporters now receive ${usd(r.Pf)} instead of ${usd(r.P0)}, so they bear ${usd(r.P0 - r.Pf)} of the ${usd(r.Pd - r.Pf)} wedge.`
+    ? (r.regime === "prohibitive"
+      ? `<b>Trade market.</b> Trade stops (imports fall ${fmt(r.Q0m)} → 0). Both markets return to autarky (home ${usd(r.Pd)}, foreign ${usd(r.Pf)}), so area e vanishes ($0) and world deadweight loss equals the full gains from trade.`
+      : `<b>Trade market.</b> Imports fall ${fmt(r.Q0m)} → ${fmt(r.Qm)}. Foreign exporters now receive ${usd(r.Pf)} instead of ${usd(r.P0)}, so they bear ${usd(r.P0 - r.Pf)} of the ${usd(r.Pd - r.Pf)} wedge.`)
     : `<b>Trade market.</b> The country is a price taker: foreign supply is flat at ${usd(r.P0)}. Imports fall ${fmt(r.Q0m)} → ${fmt(r.Qm)}.`;
 }
 
@@ -952,7 +964,7 @@ function ledger(r) {
     facts.push(`Pw ${usd(r.P0)}`, `Pd ${usd(r.Pd)}`);
     if (r.L) facts.push(`Pw′ ${usd(r.Pf)}`);
     facts.push(`imports ${fmt(r.Q0m)} → ${fmt(r.Qm)}`);
-    if (r.Qm > 1e-6 && r.wedge > 1e-6) facts.push(`AVE ${fmt(r.ave, 1)}%`);
+    if (r.Qm > 1e-6 && r.wedge > 1e-6 && Number.isFinite(r.ave)) facts.push(`AVE ${fmt(r.ave, 1)}%`);
     if (r.L && Number.isFinite(r.esElast)) facts.push(`εES ${fmt(r.esElast, 2)}`);
     if (st.policy === "trq") facts.push({ slack: "TRQ not binding", over: "over-quota tariff binds", atlimit: "access limit binds", prohibitive: "prohibitive TRQ" }[r.regime]);
     if (st.policy === "quota") facts.push(r.regime === "slack" ? "quota not binding" : (r.regime === "prohibitive" ? "import ban (autarky)" : "quota binding"));
@@ -1006,7 +1018,11 @@ function storyText(r) {
       ? `A ${usd(st.s)} per-unit export subsidy lets exporters sell abroad for ${usd(r.Pf)} while still collecting ${usd(r.Pd)}. Home consumers now pay ${usd(r.Pd)} too, because producers will not sell at home for less than they get by exporting. The world price falls by ${usd(r.P0 - r.Pf)}, so part of every subsidy dollar flows to foreign buyers. Taxpayers pay ${usd(r.cost)}; producers gain ${usd(r.psGain)}; the country as a whole loses ${usd(-r.home)}.`
       : `A ${usd(st.s)} subsidy raises the price exporters receive, and so the home price, from ${usd(r.P0)} to ${usd(r.Pd)}. The world price does not move. Taxpayers pay ${usd(r.cost)} and the country loses the two deadweight triangles, ${usd(-r.home)}.`;
   }
-  const who = r.L ? `The world price falls from ${usd(r.P0)} to ${usd(r.Pf)}: foreign exporters absorb part of the wedge, which is area e.` : `The world price stays at ${usd(r.P0)} because this country is too small to move it.`;
+  const who = r.L
+    ? (r.regime === "prohibitive"
+      ? `With zero trade, the foreign market returns to its own autarky price (${usd(r.Pf)}), so area e vanishes ($0) and both countries lose all gains from trade.`
+      : `The world price falls from ${usd(r.P0)} to ${usd(r.Pf)}: foreign exporters absorb part of the wedge, which is area e.`)
+    : `The world price stays at ${usd(r.P0)} because this country is too small to move it.`;
   if (st.policy === "tariff") {
     if (r.dP <= 1e-6) return "No tariff: the country imports at the world price.";
     const tt = st.tMode === "specific" ? `A ${usd(st.t)} per-unit tariff` : `A ${fmt(st.tau)}% ad valorem tariff`;
@@ -1620,10 +1636,45 @@ document.getElementById("pr-sim").addEventListener("click", () => {
   document.getElementById("lab").scrollIntoView({ behavior: REDUCE ? "auto" : "smooth" });
 });
 
+function renderBenchmarks2026() {
+  const B = POLICY_BENCHMARKS_2026;
+  const BENCH_CFGS = {
+    sec122: { policy: "tariff", size: "large", tMode: "adval", tau: B.sec122.ratePct },
+    trq301: { policy: "trq", size: "large", omega: 20, tOver: B.sec301Handoff.bangladeshRatePct, rentTo: "home" },
+    sec301p: { policy: "tariff", size: "large", tMode: "adval", tau: B.sec301Proposed.proposedRateHighPct }
+  };
+  const cards = [
+    ["1 · Ad valorem tariff · expired", `U.S. Sec. 122 (${B.sec122.ratePct}%, ${B.sec122.limitDays} days)`,
+     `${B.sec122.proclamation} imposed a <span class="num">${B.sec122.ratePct}%</span> temporary surcharge for the statutory <span class="num">${B.sec122.limitDays}-day</span> limit (${B.sec122.effectiveDate} to ${B.sec122.expiredDate}, expired) after ${B.sec122.relatedOrder}.`,
+     `<button type="button" class="btn" data-bench="sec122" style="align-self:flex-start;margin-top:auto">Model ${B.sec122.ratePct}% ad valorem tariff</button>`],
+    ["2 · Sec. 301 & cotton TRQ · active", `${B.sec301Handoff.rateLowPct}%–${B.sec301Handoff.rateHighPct}% & ${B.sec301Handoff.trqDurationYears}-yr TRQs`,
+     `Effective ${B.sec301Handoff.effectiveDate}, Section 301 duties hit <span class="num">${B.sec301Handoff.economies} economies</span> (Bangladesh <span class="num">${B.sec301Handoff.bangladeshRatePct}%</span>, HTS ${B.sec301Handoff.bangladeshHts}) alongside USTR-directed <span class="num">${B.sec301Handoff.trqDurationYears}-year</span> textile/apparel TRQs tied to U.S. cotton inputs (building on the ${B.usBdArt.signedDate} ART with <span class="num">$${fmt(B.usBdArt.agCommitmentsUsdBn, 1)}B</span> in U.S. wheat, soybean, and cotton deals).`,
+     `<button type="button" class="btn" data-bench="trq301" style="align-self:flex-start;margin-top:auto">Model large-country TRQ</button>`],
+    ["3 · Proposed Sec. 301 & EPB baseline", `Up to ${B.sec301Proposed.proposedRateLowPct}%–${B.sec301Proposed.proposedRateHighPct}% net tariff`,
+     `Dec 2026 affirmative excess-capacity determinations across <span class="num">${B.sec301Proposed.economies} economies</span> propose up to <span class="num">${B.sec301Proposed.proposedRateLowPct}%–${B.sec301Proposed.proposedRateHighPct}%</span> net of existing Section 301 duties (comments due ${B.sec301Proposed.commentsDue}). Bangladesh EPB exports: FY26 <span class="num">$${fmt(B.epbExports.fy26TotalUsdM, 2)}M</span> (${(B.epbExports.fy26YoYPct < 0 ? "−" : "+") + Math.abs(B.epbExports.fy26YoYPct).toFixed(2)}%, RMG ${B.epbExports.fy26RmgSharePct.toFixed(2)}%); Jul–Nov FY27 <span class="num">$${fmt(B.epbExports.fy27JulNovTotalUsdM, 2)}M</span> (+${B.epbExports.fy27JulNovYoYPct.toFixed(2)}%; RMG $${fmt(B.epbExports.fy27JulNovRmgUsdM, 2)}M, ${B.epbExports.fy27JulNovRmgSharePct.toFixed(2)}%; US $${fmt(B.epbExports.fy27JulNovUsUsdM, 2)}M, ${B.epbExports.fy27JulNovUsSharePct.toFixed(2)}%).`,
+     `<button type="button" class="btn" data-bench="sec301p" style="align-self:flex-start;margin-top:auto">Model ${B.sec301Proposed.proposedRateHighPct}% ad valorem tariff</button>`],
+    ["4 · Global trade & food prices", `WTO ${B.globalTrade.wtoGoodsBarometer.toFixed(1)} · FAO ${B.globalTrade.faoFoodPriceIndexNov2026.toFixed(1)}`,
+     `WTO Goods Trade Barometer <span class="num">${B.globalTrade.wtoGoodsBarometer.toFixed(1)}</span> (${B.globalTrade.wtoGoodsBarometerDate}; baseline 100), GTOS merchandise volume forecast <span class="num">+${B.globalTrade.wtoGtosMerchVol2026Pct.toFixed(1)}%</span> (2026) and <span class="num">+${B.globalTrade.wtoGtosMerchVol2027Pct.toFixed(1)}%</span> (2027). FAO Food Price Index <span class="num">${B.globalTrade.faoFoodPriceIndexNov2026.toFixed(1)}</span> (Nov 2026; Veg Oils ${B.globalTrade.faoVegOilIndexNov2026.toFixed(1)}); World Bank Pink Sheet Rice <span class="num">$${fmt(B.globalTrade.wbRiceThai5Nov2026UsdMt, 0)}/t</span>, HRW Wheat <span class="num">$${fmt(B.globalTrade.wbWheatHrwNov2026UsdMt, 0)}/t</span>, Cotton <span class="num">$${B.globalTrade.wbCottonCotlookNov2026UsdKg.toFixed(2)}/kg</span>.`,
+     ""]
+  ];
+  const host = document.getElementById("benchmarks-2026");
+  host.innerHTML = cards.map(([k, h, p, btn]) => `<article class="mm"><div class="k">${k}</div><h3>${h}</h3><p>${p}</p>${btn}</article>`).join("");
+  document.getElementById("benchmarks-source").textContent = `Primary sources checked ${B.checkedOn}: Federal Register (${B.sec122.proclamation}; ${B.sec301Handoff.citation}; ${B.sec301Proposed.citation}), ${B.usBdArt.citation}, ${B.epbExports.citation}, WTO Goods Trade Barometer (${B.globalTrade.wtoGoodsBarometerDate}) & GTOS (${B.globalTrade.wtoGtosDate}), FAO FFPI (${B.globalTrade.faoReleaseDate}), and World Bank Commodity Markets Pink Sheet (${B.globalTrade.wbReleaseDate}).`;
+  host.addEventListener("click", e => {
+    const b = e.target.closest("button[data-bench]");
+    if (!b || !BENCH_CFGS[b.dataset.bench]) return;
+    stopPlay();
+    st = { ...DEFAULT, ...BENCH_CFGS[b.dataset.bench] };
+    render();
+    document.getElementById("lab").scrollIntoView({ behavior: REDUCE ? "auto" : "smooth" });
+  });
+}
+
 try { if (window.self !== window.top) document.documentElement.classList.add('framed'); } catch (e) { document.documentElement.classList.add('framed'); }
 caseSetup();
 renderProblems();
 renderPractice();
+renderBenchmarks2026();
 renderPitfalls();
 renderQuiz();
 render();

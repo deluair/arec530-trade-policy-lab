@@ -5,10 +5,10 @@ const assert = require("node:assert/strict");
 const model = require("../src/model.js");
 
 const {
-  IMP, EXP, DEFAULT, PRESETS, LECTURE_FOR,
+  IMP, EXP, DEFAULT, PRESETS, LECTURE_FOR, POLICY_BENCHMARKS_2026,
   solveImport, solveExport, solve, optimalPolicy,
   fmt, usd, signed, instrument, niceTicks,
-  solvePractice, PR_VARIANTS, parseNum
+  solvePractice, PR_VARIANTS, parseNum, computeSoyMetrics
 } = model;
 
 const approx = (actual, expected, tol = 1e-7, msg) => {
@@ -538,5 +538,187 @@ describe("Practice worksheet & formatting utilities", () => {
     }
     assert.equal(instrument({ ...DEFAULT, policy: "tariff", tMode: "adval" }).key, "tau");
     assert.equal(instrument({ ...DEFAULT, policy: "subsidy" }).key, "s");
+  });
+});
+
+describe("Wave 6B hardening: edge-case resilience, invariants, and 2026 primary benchmarks", () => {
+  it("normalizes null, undefined, partial states, non-finite inputs, and negative zeros safely", () => {
+    const defSolved = solve(null);
+    assert.equal(defSolved.kind, "import");
+    approx(defSolved.home, -100);
+    assert.equal(optimalPolicy(undefined).kind, "zero");
+    assert.equal(instrument(null).key, "t");
+
+    // Partial states retain DEFAULT.tMode ("specific") and DEFAULT.rentTo ("home")
+    const partTariff = solve({ policy: "tariff", size: "large", t: 10 });
+    approx(partTariff.home, 125);
+    approx(partTariff.rev, 300);
+
+    const partQuota = solve({ policy: "quota", size: "large", q0: 30 });
+    assert.equal(partQuota.rentHome, true);
+    approx(partQuota.home, 125);
+
+    const partTrq = solve({ policy: "trq", size: "large", omega: 20, tOver: 10 });
+    assert.equal(partTrq.rentHome, true);
+    approx(partTrq.home, 125);
+
+    // Formatters guard NaN/Infinity and eliminate "-0"
+    assert.equal(fmt(-0.0001, 2), "0");
+    assert.equal(fmt(-0.004, 2), "0");
+    assert.equal(fmt(NaN), "—");
+    assert.equal(fmt(Infinity), "—");
+    assert.equal(usd(NaN), "—");
+    assert.equal(usd(-Infinity), "—");
+    assert.equal(signed(NaN), "—");
+    assert.deepEqual(niceTicks(NaN, 10, 5), [0]);
+    assert.deepEqual(niceTicks(-Infinity, Infinity, 5), [0]);
+    assert.ok(Object.is(parseNum("−$0.00"), 0), "parseNum must normalize -0 to +0");
+
+    // solvePractice handles NaN k, k > 0 (positive intercept), and k <= -140 (no trade) cleanly
+    const prNan = solvePractice(NaN, 10);
+    assert.equal(prNan.k, -60);
+    approx(prNan.net, 125);
+
+    const prPosK = solvePractice(200, 10);
+    assert.ok(prPosK.P0 >= 0 && prPosK.Pf >= 0 && prPosK.Pd >= 0, "prices must stay non-negative");
+    approx(prPosK.Qd1 - prPosK.Qs1, prPosK.Q1);
+
+    const prNoTrade = solvePractice(-160, 10);
+    approx(prNoTrade.Q0, 0);
+    approx(prNoTrade.Q1, 0);
+    assert.ok(Object.is(prNoTrade.e, 0) && Object.is(prNoTrade.net, 0));
+  });
+
+  it("enforces zero-price AVE nullability, non-negative demand above choke price, and sub-autarky zero wedge", () => {
+    const zeroPw = solveImport({ ...DEFAULT, policy: "tariff", size: "small", tMode: "specific", pw: 0, t: 10 });
+    approx(zeroPw.wedge, 10);
+    assert.equal(zeroPw.ave, null, "AVE is undefined (null) when Pf = 0 and wedge > 0");
+
+    const aboveChoke = solveImport({ ...DEFAULT, policy: "tariff", size: "small", pw: 120, t: 10 });
+    assert.equal(aboveChoke.regime, "free");
+    assert.equal(aboveChoke.Qd0, 0);
+    assert.equal(aboveChoke.Qd1, 0);
+
+    for (const s of [0, 4]) {
+      const subAut = solveExport({ ...DEFAULT, policy: "subsidy", size: "small", pwx: 25, s });
+      assert.equal(subAut.regime, "free");
+      approx(subAut.X, 0);
+      approx(subAut.wedge, 0);
+      approx(subAut.subsidyRate, 0);
+      assert.equal(subAut.passThrough, null);
+    }
+
+    const zeroPwxFree = solveExport({ ...DEFAULT, policy: "subsidy", size: "small", pwx: 0, s: 10 });
+    assert.equal(zeroPwxFree.regime, "free");
+    approx(zeroPwxFree.wedge, 0);
+    approx(zeroPwxFree.subsidyRate, 0);
+  });
+
+  it("verifies exact optimum equivalence and prohibitive autarky invariance across all three import instruments", () => {
+    const optSpecs = [
+      solve({ ...DEFAULT, policy: "tariff", size: "large", tMode: "specific", t: 40 / 3 }),
+      solve({ ...DEFAULT, policy: "tariff", size: "large", tMode: "adval", tau: (4 / 13) * 100 }),
+      solve({ ...DEFAULT, policy: "quota", size: "large", q0: 80 / 3, rentTo: "home" }),
+      solve({ ...DEFAULT, policy: "trq", size: "large", omega: 20, tOver: 40 / 3, rentTo: "home" })
+    ];
+    for (const r of optSpecs) {
+      approx(r.Qm, 80 / 3, 1e-9);
+      approx(r.Pf, 130 / 3, 1e-9);
+      approx(r.Pd, 170 / 3, 1e-9);
+      approx(r.home, 400 / 3, 1e-9);
+      approx(r.world, -800 / 9, 1e-9);
+      approx(r.ave / 100, 1 / r.esElast, 1e-9);
+    }
+
+    const prohSpecs = [
+      solve({ ...DEFAULT, policy: "tariff", size: "large", tMode: "specific", t: 40 }),
+      solve({ ...DEFAULT, policy: "tariff", size: "large", tMode: "adval", tau: 140 }),
+      solve({ ...DEFAULT, policy: "quota", size: "large", q0: 0, rentTo: "home" }),
+      solve({ ...DEFAULT, policy: "trq", size: "large", omega: 0, tOver: 40, rentTo: "home" })
+    ];
+    for (const r of prohSpecs) {
+      assert.equal(r.regime, "prohibitive");
+      approx(r.Qm, 0);
+      approx(r.Pd, 70);
+      approx(r.Pf, 30);
+      approx(r.e, 0);
+      approx(r.rev, 0);
+      approx(r.rent, 0);
+      approx(r.home, -400);
+      approx(r.foreign, -400);
+      approx(r.world, -800);
+    }
+  });
+
+  it("guards computeSoyMetrics against division-by-zero, null inputs, and missing periods", () => {
+    assert.equal(computeSoyMetrics(null), null);
+    const degenerateSoy = {
+      annual: {
+        years: [2017, 2018],
+        World: [0, 10],
+        World_usd: [0, 4],
+        US: [0, 0],
+        US_usd: [0, 0],
+        Brazil: [0, 10],
+        Brazil_usd: [0, 4]
+      },
+      monthly: {
+        months: ["2017-11", "2017-12"],
+        US: [0, 0]
+      },
+      usx: {
+        years: [2017, 2018],
+        World: [10, 10],
+        World_usd: [4, 4],
+        China: [10, 5],
+        China_usd: [4, 2]
+      }
+    };
+    const m = computeSoyMetrics(degenerateSoy);
+    assert.equal(m.pct(0, 10), null);
+    assert.equal(m.pct(NaN, 10), null);
+    assert.equal(m.uv(0, 0), null);
+    assert.equal(m.uv(5, 0), null);
+    assert.equal(m.season(2017), null);
+    assert.equal(m.season(2025), null);
+    assert.equal(m.cnUS(2017), null);
+    assert.equal(m.cnUS(1999), null);
+    assert.equal(m.cnBR(1999), null);
+    assert.equal(m.shareUS(2017), null);
+    assert.equal(m.shareUS(1999), null);
+    assert.equal(m.otherUV(2017), null);
+    approx(m.otherUV(2018), 400);
+    assert.equal(m.brDiscount17, null);
+    assert.equal(m.brPremium18, null);
+  });
+
+  it("reconciles POLICY_BENCHMARKS_2026 primary-source arithmetic, immutability, and statutory tariff simulations", () => {
+    const B = POLICY_BENCHMARKS_2026;
+    assert.ok(Object.isFrozen(B) && Object.isFrozen(B.sec122) && Object.isFrozen(B.epbExports) && Object.isFrozen(B.globalTrade));
+    assert.equal(B.checkedOn, "2026-12-25");
+
+    // Exact 150-day calendar span for Proclamation 11012 Section 122 surcharge (2026-02-24 to 2026-07-24)
+    const spanDays = (Date.parse(B.sec122.expiredDate) - Date.parse(B.sec122.effectiveDate)) / 86400000;
+    assert.equal(spanDays, B.sec122.limitDays);
+    assert.equal(B.sec122.limitDays, 150);
+    assert.equal(B.sec122.status, "expired");
+    assert.equal(B.sec301Handoff.effectiveDate, B.sec122.expiredDate);
+
+    // EPB FY26 and Jul-Nov FY27 internal ratio reconciliation (within 0.01 pp)
+    const E = B.epbExports;
+    approx((E.fy26RmgUsdM / E.fy26TotalUsdM) * 100, E.fy26RmgSharePct, 0.01);
+    approx((E.fy26UsUsdM / E.fy26TotalUsdM) * 100, E.fy26UsSharePct, 0.01);
+    approx((E.fy27JulNovRmgUsdM / E.fy27JulNovTotalUsdM) * 100, E.fy27JulNovRmgSharePct, 0.01);
+    approx((E.fy27JulNovUsUsdM / E.fy27JulNovTotalUsdM) * 100, E.fy27JulNovUsSharePct, 0.01);
+    assert.ok(B.globalTrade.wtoGoodsBarometer > 100 && B.globalTrade.faoFoodPriceIndexNov2026 > 100);
+
+    // Simulate statutory ad valorem rates (10% Sec. 122 / Sec. 301 and 20% proposed Dec 2026 Sec. 301)
+    for (const tau of [B.sec122.ratePct, B.sec301Proposed.proposedRateHighPct]) {
+      const large = solve({ ...DEFAULT, policy: "tariff", size: "large", tMode: "adval", tau });
+      const small = solve({ ...DEFAULT, policy: "tariff", size: "small", tMode: "adval", pw: 30, tau });
+      approx(large.ave, tau, 1e-7);
+      assert.ok(large.home > 0 && large.home < 400 / 3, `large-country ${tau}% tariff is below optimal 30.77%`);
+      assert.ok(large.world < 0 && small.home < 0);
+    }
   });
 });

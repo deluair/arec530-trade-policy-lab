@@ -154,6 +154,7 @@ describe("End-to-end UI rendering in DOM sandbox", () => {
         dispatch(type, evt) { for (const fn of listeners[type] || []) fn(evt); },
         closest(sel) {
           if (sel === "button" && this.tagName === "BUTTON") return this;
+          if (sel === "button[data-bench]" && this.tagName === "BUTTON" && this.dataset.bench) return this;
           return null;
         },
         querySelectorAll() { return []; },
@@ -235,7 +236,7 @@ describe("End-to-end UI rendering in DOM sandbox", () => {
 
     const code = extractInlineScript(html);
     vm.runInNewContext(code, sandbox, { filename: "index.html#inline" });
-    return { byId, ledgerTbody, segButtons, presetEls };
+    return { byId, ledgerTbody, segButtons, presetEls, makeEl };
   }
 
   it("renders all sections, presets, and edge states with zero NaN/undefined/formula leaks", () => {
@@ -410,5 +411,56 @@ describe("End-to-end UI rendering in DOM sandbox", () => {
     clickSeg("seg-tmode", "adval");
     setSlider("tau", 100);
     assertSvgTextInBounds(byId.get("svg-world").innerHTML, 520, 410, "large adval tau=100");
+  });
+
+  it("renders accurate prohibitive autarky wording (no phantom area e) and small-TRQ above-axis label", () => {
+    const { byId, segButtons } = bootPage();
+    const clickSeg = (segId, val) => byId.get(segId).dispatch("click", { target: segButtons[segId].find(b => b.dataset.v === val) });
+    const setSlider = (id, val) => byId.get(id).dispatch("input", { target: { value: String(val) } });
+
+    // Large-country prohibitive tariff, import ban, and prohibitive TRQ
+    const cases = [
+      () => { clickSeg("seg-policy", "tariff"); clickSeg("seg-size", "large"); clickSeg("seg-tmode", "specific"); setSlider("t", 40); },
+      () => { clickSeg("seg-policy", "quota"); clickSeg("seg-size", "large"); setSlider("q0", 0); },
+      () => { clickSeg("seg-policy", "trq"); clickSeg("seg-size", "large"); setSlider("omega", 0); setSlider("tOver", 40); }
+    ];
+    for (const apply of cases) {
+      apply();
+      const story = byId.get("story").textContent;
+      const capW = byId.get("cap-world").innerHTML;
+      assert.ok(story.includes("area e vanishes"), `expected autarky area-e wording in story: ${story}`);
+      assert.ok(!story.includes("absorb part of the wedge"), `prohibitive story must not claim exporters absorb wedge: ${story}`);
+      assert.ok(capW.includes("area e vanishes"), `expected autarky caption in cap-world: ${capW}`);
+    }
+
+    // Small-country TRQ above y-axis ceiling (pw=60 + tOver=40 = $100 > $90)
+    clickSeg("seg-policy", "trq");
+    clickSeg("seg-size", "small");
+    setSlider("pw", 60);
+    setSlider("omega", 10);
+    setSlider("tOver", 40);
+    assert.ok(byId.get("svg-world").innerHTML.includes("ES′ (TRQ) = $100 (above axis)"));
+  });
+
+  it("renders verified 2026 primary-source benchmarks panel and loads statutory tariff scenarios", () => {
+    const { byId, makeEl } = bootPage();
+    const benchHtml = byId.get("benchmarks-2026").innerHTML;
+    const benchSrc = byId.get("benchmarks-source").textContent;
+
+    assert.ok(!/\bNaN\b|\bundefined\b/.test(benchHtml + " " + benchSrc));
+    for (const token of ["Proclamation 11012", "150-day", "9903.05.26", "$48,001.91M", "$21,092.14M", "103.2", "132.0"]) {
+      assert.ok(benchHtml.includes(token), `missing verified 2026 benchmark token "${token}"`);
+    }
+    assert.ok(benchSrc.includes("2026-12-25"), "benchmark source note must state check date");
+
+    // Click sec122 (10% ad valorem) and sec301p (20% ad valorem) buttons
+    const host = byId.get("benchmarks-2026");
+    host.dispatch("click", { target: makeEl("button", "", { bench: "sec122" }) });
+    assert.ok(byId.get("facts").innerHTML.includes("AVE 10%"));
+    assert.ok(byId.get("story").textContent.includes("10% ad valorem tariff"));
+
+    host.dispatch("click", { target: makeEl("button", "", { bench: "sec301p" }) });
+    assert.ok(byId.get("facts").innerHTML.includes("AVE 20%"));
+    assert.ok(byId.get("story").textContent.includes("20% ad valorem tariff"));
   });
 });

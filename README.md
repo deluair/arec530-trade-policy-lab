@@ -11,7 +11,7 @@ Static lecture slides separate domestic supply-demand panels, excess demand/supp
 - **Synchronized two-panel simulator:** Adjust tariffs (specific and *ad valorem*), import quotas, tariff-rate quotas (TRQs), and export subsidies under **small-country** (price-taker) and **large-country** (terms-of-trade) regimes, including domestic vs. foreign quota-licence incidence.
 - **Exact closed-form welfare ledger, elasticities, and optimal-policy curve:** Every area (`a`, `b`, `c`, `d`, `e`, `f+g` / `f`), ad valorem equivalent (`AVE`), foreign export-supply elasticity (`ε_ES`), and analytical national welfare optimum (`optimalPolicy`) is computed directly from the closed-form linear equations in [src/model.js](src/model.js).
 - **Interactive practice worksheet:** Four-stage large-country tariff solver covering 31 randomized parameter sets across both welfare-improving ($e > b + d$) and welfare-reducing ($e < b + d$) tariffs, with `Enter`-to-check keyboard flow and worked step reveals.
-- **Empirical case study (UN Comtrade HS 1201):** Animated shipping-lane map and 48-month arrival series documenting China's 6 July 2018 25% tariff on US soybeans (annual 2014–2024; monthly 2017–2020).
+- **Empirical case study & 2026 live benchmarks:** Animated shipping-lane map and 48-month UN Comtrade HS 1201 series documenting China's 6 July 2018 25% tariff on US soybeans (annual 2014–2024; monthly 2017–2020), paired with verified December 2026 Federal Register, USTR, WTO, FAO, World Bank, and EPB trade-policy benchmarks (`POLICY_BENCHMARKS_2026`).
 
 ## Architecture
 
@@ -30,9 +30,9 @@ flowchart LR
 | Path | Role |
 | --- | --- |
 | [index.html](index.html) | Self-contained static GitHub Pages interface (HTML/CSS, SVG diagrams, HTML5 Canvas shipping map, worked problems, stepped worksheet, quiz, glossary, and embedded UN Comtrade HS 1201 JSON between `/*SOYDATA:start*/` and `/*SOYDATA:end*/` markers). |
-| [src/model.js](src/model.js) | Universal (browser UMD + Node CommonJS) pure mathematical engine: import/export policy solvers (`solveImport`, `solveExport`, `solve`), exact analytical optimizer (`optimalPolicy`), practice generator (`solvePractice`, `PR_VARIANTS`), input parser (`parseNum`), formatters, and empirical soybean KPI aggregator (`computeSoyMetrics`). |
-| [tests/model.test.js](tests/model.test.js) | Unit and property tests verifying all 6 lecture presets, tariff–quota and *ad valorem* equivalence, Bickerdike–Graaff–Johnson inverse-elasticity rule, exact `optimalPolicy` across all regimes (verified against 1,000-point grid search), choke-price/autarky/negative-input guards, and 1,305 slider-domain accounting & incidence invariants (1,260 import + 45 export states). |
-| [tests/site.test.js](tests/site.test.js) | Integration tests verifying HTML script/anchor/preset/button integrity, UN Comtrade monthly-to-annual reconciliation (including 2017 USD exact match and H1/H2 2018 arrival break), and sandboxed end-to-end DOM rendering (SVG viewBox label bounds, zero label collisions, and exact ledger formulas). |
+| [src/model.js](src/model.js) | Universal (browser UMD + Node CommonJS) pure mathematical engine: import/export policy solvers (`solveImport`, `solveExport`, `solve`), exact analytical optimizer (`optimalPolicy`), practice generator (`solvePractice`, `PR_VARIANTS`), input parser (`parseNum`), formatters, empirical soybean KPI aggregator (`computeSoyMetrics`), and frozen December 2026 primary-source statutory benchmarks (`POLICY_BENCHMARKS_2026`). |
+| [tests/model.test.js](tests/model.test.js) | Unit and property tests verifying all 6 lecture presets, tariff–quota and *ad valorem* equivalence, Bickerdike–Graaff–Johnson inverse-elasticity rule, exact `optimalPolicy` across all regimes (verified against 1,000-point grid search), partial/null/non-finite/division-by-zero edge-case guards, `POLICY_BENCHMARKS_2026` primary-source reconciliation, and 1,305 slider-domain accounting & incidence invariants (1,260 import + 45 export states). |
+| [tests/site.test.js](tests/site.test.js) | Integration tests verifying HTML script/anchor/preset/button integrity, UN Comtrade monthly-to-annual reconciliation (including 2017 USD exact match and H1/H2 2018 arrival break), prohibitive autarky wording, 2026 primary-source benchmark panel rendering, and sandboxed end-to-end DOM rendering (SVG viewBox label bounds, zero label collisions, and exact ledger formulas). |
 | [scripts/verify.sh](scripts/verify.sh) | Local 4-stage CI verification gate: JS syntax/cleanliness checks, `node --test`, relative link validation, and privacy/path/secret/hosted-CI leak scans. |
 
 ## Economic Model Specification
@@ -83,6 +83,18 @@ Data source: **UN Comtrade** (`comtradeapi.un.org`), HS 1201 (*soya beans*), Chi
 - **Terms-of-trade pass-through (area `e`):** Unit value of US exports to non-China destinations fell **−6%** (`$393` to `$368/t`, 2017 to 2018).
 - **Reconciliation note:** China's 2018–2020 monthly series sum to within `0.01` of annual totals across both tonnage and USD columns; in 2017, monthly USD columns match annual USD totals within `0.01` while monthly tonnage sums `6.67%` below the revised annual total (`89.16` vs. `95.53` Mt) and is explicitly flagged in the page footnote.
 
+## 2026 Primary-Source Trade-Policy Benchmarks (Checked 2026-12-25)
+
+Frozen in `POLICY_BENCHMARKS_2026` ([src/model.js](src/model.js)), rendered in the page's Side-by-Side section, and arithmetically reconciled in [tests/model.test.js](tests/model.test.js):
+
+| Benchmark | Verified Value / Window | Primary Source |
+| --- | --- | --- |
+| **U.S. Section 122 temporary surcharge** | `10%` *ad valorem*, statutory `150`-day limit (`2026-02-24` to `2026-07-24`, **expired**); EO 14389 (`91 FR 9437`) ended EO 14257 IEEPA reciprocal tariffs | Federal Register, Proclamation 11012 (`91 FR 9339`, pub. `2026-02-25`) |
+| **U.S. Section 301 handoff & cotton TRQs** | `10%`–`12.5%` *ad valorem* across `60` economies eff. `2026-07-24` (**active**; Bangladesh `10%`, HTS `9903.05.26`); `3`-year textile/apparel TRQs tied to U.S. cotton/textile imports; `2026-02-09` U.S.–Bangladesh ART (`$3.5B` U.S. wheat, soy, cotton deals) | Federal Register (`91 FR 47318`, `91 FR 47717`, pub. `2026-07-28`); USTR ART (`2026-02-09`) |
+| **Dec 2026 Section 301 excess-capacity proposals** | Affirmative determinations across `15` economies (`2026-12-03` & `2026-12-16`), proposing up to `18%`–`20%` *ad valorem* net of existing Section 301 duties; comments due `2027-01-05`, USITC hearings `2027-01-25` | Federal Register (`91 FR 78704`, `91 FR 83074`) |
+| **Bangladesh merchandise export baseline** | FY26 `$48,001.91M` (`-0.58%` YoY; RMG `$38,701.15M`, `80.62%`; US `$9,048.05M`, `18.85%`); Jul–Nov FY27 `$21,092.14M` (`+5.31%` YoY; RMG `$16,874.86M`, `80.01%`; US `$4,118.74M`, `+10.01%`, `19.53%`) | Export Promotion Bureau (EPB) Nov 2026 Summary & Country Workbooks |
+| **WTO & global food-price backdrop** | WTO Goods Trade Barometer `103.2` (`2026-12-11`, baseline `100`); GTOS merchandise volume `+3.9%` (2026), `+4.1%` (2027); FAO FFPI `132.0` (Nov 2026, `2026-12-04`; Veg Oils `198.3`); World Bank Pink Sheet Rice `$512/t`, US HRW Wheat `$281/t`, Cotton `$1.99/kg` (`2026-12-02`) | WTO (`2026-12-11`, `2026-10-08`), FAO (`2026-12-04`), World Bank (`2026-12-02`) |
+
 ## Quickstart & Local Verification
 
 Zero build step and zero npm packages required. Requires **Node.js ≥ 18** (built-in `node:test`) and any static HTTP server (or opening [index.html](index.html) directly in a browser):
@@ -91,7 +103,7 @@ Zero build step and zero npm packages required. Requires **Node.js ≥ 18** (bui
 # 1. Run the full 4-stage local verification gate (syntax, tests, links, leak/CI scan)
 bash scripts/verify.sh
 
-# 2. Run only the automated unit & DOM integration suite (32 tests across 8 suites)
+# 2. Run only the automated unit & DOM integration suite (39 tests across 9 suites)
 node --test tests/*.test.js
 
 # 3. Preview the static site locally
@@ -104,4 +116,4 @@ python3 -m http.server 8000
 - **Linear partial equilibrium:** Domestic supply and demand curves are linear and fixed, omitting income effects, cross-commodity substitution (e.g., soymeal vs. corn/DDGS), and general-equilibrium factor reallocation.
 - **Two-country baseline vs. third-country diversion:** The interactive simulator models one importer and one rest-of-world excess supply curve; third-country trade diversion (Brazil's export surge and border premium) is documented empirically in the soybean case rather than parameterized as a three-region Armington model.
 - **Static comparative statics:** No dynamic storage/carryover inventories, shipping lags, exchange-rate pass-through, or retaliatory tariff cycles (the Phase One waiver period is annotated visually in the monthly chart).
-- **Fixed data snapshot:** Soybean series reflect UN Comtrade records as pulled on 29 Oct 2026 (annual 2014–2024; monthly 2017–2020).
+- **Fixed data snapshots:** Historical soybean series reflect UN Comtrade records as pulled on 29 Oct 2026 (annual 2014–2024; monthly 2017–2020); `POLICY_BENCHMARKS_2026` reflects primary Federal Register, USTR, WTO, FAO, World Bank, and EPB releases verified on 25 Dec 2026.
