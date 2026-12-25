@@ -343,12 +343,23 @@ describe("End-to-end UI rendering in DOM sandbox", () => {
     checkClean("large export subsidy");
     assert.ok(byId.get("svg-world").innerHTML.includes("e−f"), "export trade panel must label e−f");
     assert.ok(byId.get("svg-world").innerHTML.includes(">f<"), "export trade panel must label foreign DWL f");
+    assert.ok(byId.get("svg-home").innerHTML.includes("Pw′+s"), "large exporter must label domestic price Pw′+s");
     assert.ok(ledgerTbody.innerHTML.includes("+(e−f)"), "export ledger must show +(e−f)");
     assert.ok(ledgerTbody.innerHTML.includes("−(b+d+f)"), "export ledger must show −(b+d+f)");
     assert.ok(!/pocket area e\b/i.test(byId.get("cap-world").innerHTML), "export caption must distinguish e−f from full e");
 
-    /* Small export subsidy extreme (pwx=60, s=20): ED (foreign) and ES - s must not share exact y coordinate */
+    /* Small export subsidy: Pw+s label (no Pw′) and zero ES / ES − s collision at small s */
     clickSeg("seg-size", "small");
+    setSlider("pwx", 50);
+    setSlider("s", 0.5);
+    checkClean("small export subsidy small s");
+    assert.ok(byId.get("svg-home").innerHTML.includes("Pw+s") && !byId.get("svg-home").innerHTML.includes("Pw′+s"), "small exporter must label domestic price Pw+s without Pw′");
+    const esBaseM = byId.get("svg-world").innerHTML.match(/y="([^"]+)"[^>]*>ES</);
+    const esLowM = byId.get("svg-world").innerHTML.match(/y="([^"]+)"[^>]*>ES − s</);
+    assert.ok(esBaseM && esLowM, "expected both ES and ES − s labels at s=0.5");
+    assert.ok(Math.abs(Number(esBaseM[1]) - Number(esLowM[1])) >= 15, `ES vs ES − s collision at s=0.5: ${esBaseM[1]} vs ${esLowM[1]}`);
+
+    /* Small export subsidy extreme (pwx=60, s=20): ED (foreign) and ES - s must not share exact y coordinate */
     setSlider("pwx", 60);
     setSlider("s", 20);
     checkClean("small export subsidy extreme");
@@ -356,6 +367,23 @@ describe("End-to-end UI rendering in DOM sandbox", () => {
     const esM = byId.get("svg-world").innerHTML.match(/y="([^"]+)"[^>]*>ES − s</);
     assert.ok(edM && esM, "expected both ED (foreign) and ES − s labels");
     assert.ok(Math.abs(Number(edM[1]) - Number(esM[1])) >= 15, `label collision at small export extreme: ${edM[1]} vs ${esM[1]}`);
+
+    /* Small tariff & TRQ at tiny wedge (t=1): ES and ES′ must not collide */
+    clickSeg("seg-policy", "tariff");
+    clickSeg("seg-size", "small");
+    clickSeg("seg-tmode", "specific");
+    setSlider("pw", 30);
+    setSlider("t", 1);
+    const esTarM = byId.get("svg-world").innerHTML.match(/y="([^"]+)"[^>]*>ES</);
+    const esPrM = byId.get("svg-world").innerHTML.match(/y="([^"]+)"[^>]*>ES′</);
+    assert.ok(esTarM && esPrM && Math.abs(Number(esTarM[1]) - Number(esPrM[1])) >= 15, "ES and ES′ must not collide at t=1");
+
+    clickSeg("seg-policy", "trq");
+    setSlider("omega", 10);
+    setSlider("tOver", 1);
+    const esTrqBaseM = byId.get("svg-world").innerHTML.match(/y="([^"]+)"[^>]*>ES</);
+    const esTrqPrM = byId.get("svg-world").innerHTML.match(/y="([^"]+)"[^>]*>ES′ \(TRQ\)</);
+    assert.ok(esTrqBaseM && esTrqPrM && Math.abs(Number(esTrqBaseM[1]) - Number(esTrqPrM[1])) >= 15, "ES and ES′ (TRQ) must not collide at tOver=1");
 
     /* SVG text labels stay inside viewBox at extreme slider bounds */
     const assertSvgTextInBounds = (svgHtml, maxX, maxY, ctx) => {

@@ -476,7 +476,7 @@ footer { padding: 30px 0 40px; color: var(--muted); font-size: .85rem; }
       </div>
       <span class="ctl-label">Run</span>
       <div class="actions">
-        <button type="button" class="btn solid" id="play">Sweep the lever from zero</button>
+        <button type="button" class="btn solid" id="play">Sweep the lever from free trade</button>
         <button type="button" class="btn" id="reset">Reset to the lecture example</button>
       </div>
     </div>
@@ -560,11 +560,11 @@ footer { padding: 30px 0 40px; color: var(--muted); font-size: .85rem; }
     <table class="compare">
       <thead><tr><th></th><th>Tariff</th><th>Import quota</th><th>Tariff-rate quota</th><th>Export subsidy</th></tr></thead>
       <tbody>
-        <tr><td>Domestic price</td><td>Rises by t (small); by less than t (large)</td><td>Rises until imports equal the quota</td><td>Set by P<sub>w</sub> + over-quota tariff, or by Ω if that binds first</td><td>Rises by s (small); by less than s (large)</td></tr>
+        <tr><td>Domestic price</td><td>Rises by t (small); by less than t (large)</td><td>Rises until imports equal the quota</td><td>Set by world price + over-quota tariff, or by Ω if that binds first</td><td>Rises by s (small); by less than s (large)</td></tr>
         <tr><td>World price</td><td>Unchanged (small); falls (large)</td><td>Unchanged (small); falls (large)</td><td>Unchanged (small); falls (large)</td><td>Unchanged (small); falls (large)</td></tr>
         <tr><td>Who collects the wedge</td><td>Government: tariff revenue c (+ e)</td><td>Licence holders: quota rent c (+ e)</td><td>Licence holders on the first Ω units; government on the rest</td><td>Nobody: taxpayers pay s × exports</td></tr>
         <tr><td>Home deadweight loss</td><td>b + d</td><td>b + d</td><td>b + d</td><td>b + d (plus terms-of-trade loss e when large)</td></tr>
-        <tr><td>Can the home country gain?</td><td>Large country only, if e &gt; b + d</td><td>Large country only, and only if the rents stay at home</td><td>Large country only, as for the tariff</td><td>No. Home loses b + d + e</td></tr>
+        <tr><td>Can the home country gain?</td><td>Large country only, if e &gt; b + d</td><td>Large country only, if e &gt; b + d and rents stay at home</td><td>Large country only: if e &gt; b + d (home licences), or e − rent &gt; b + d (foreign licences)</td><td>No. Home loses b + d + e</td></tr>
         <tr><td>WTO status (agriculture)</td><td>Allowed, bound in each member’s schedule</td><td>Converted to tariffs (“tariffication”) in the Uruguay Round Agreement on Agriculture</td><td>The tool that replaced quotas after tariffication (e.g. US sugar and dairy TRQs)</td><td>Members agreed to eliminate agricultural export subsidies at the Nairobi Ministerial (2015)</td></tr>
       </tbody>
     </table>
@@ -645,7 +645,8 @@ const pathL = (f, arr, cls) => `<polyline class="${cls}" points="${pts(f, arr)}"
 
 function letter(f, q, p, txt, wq, hp) {
   const wpx = Math.abs(f.x(wq) - f.x(0)), hpx = Math.abs(f.y(0) - f.y(hp));
-  if (wpx < 13 || hpx < 11) return "";
+  const minW = Math.max(13, txt.length * 7.5 + 2);
+  if (wpx < minW || hpx < 12) return "";
   return `<text class="letter" x="${f.x(q).toFixed(1)}" y="${f.y(p).toFixed(1)}">${txt}</text>`;
 }
 
@@ -653,7 +654,7 @@ function axes(f, qmax, pmax, xl, yl, id) {
   return `<defs><clipPath id="clip-${id}"><rect x="${M.l}" y="${M.t}" width="${W - M.l - M.r}" height="${H - M.t - M.b}"></rect></clipPath></defs>` +
     `<polyline class="ax" points="${M.l},${M.t - 6} ${M.l},${H - M.b} ${W - M.r + 6},${H - M.b}"></polyline>` +
     `<text class="axlabel" x="${M.l - 8}" y="${M.t + 2}" text-anchor="end">${yl}</text>` +
-    `<text class="axlabel" x="${W - M.r}" y="${H - M.b + 46}" text-anchor="end">${xl}</text>`;
+    `<text class="axlabel" x="${W - M.r}" y="${H - M.b + 55}" text-anchor="end">${xl}</text>`;
 }
 
 function priceTicks(f, list) {
@@ -759,12 +760,13 @@ function drawImportWorld(r) {
   const t = st.tOver, Om = st.omega;
   if (!r.L) {
     cg += line(f, 0, r.P0, 100, r.P0, "curve");
-    lbl += `<text class="clabel" x="${f.x(100) - 2}" y="${f.y(r.P0) - 7}" text-anchor="end">ES</text>`;
+    const esY = f.y(r.P0) - 7;
+    lbl += `<text class="clabel" x="${f.x(100) - 2}" y="${esY.toFixed(1)}" text-anchor="end">ES</text>`;
     if (st.policy === "tariff" && r.dP > 1e-6) {
       const esPrimeP = st.tMode === "specific" ? r.P0 + st.t : r.P0 * (1 + st.tau / 100);
       if (esPrimeP <= IMP.pmax) {
         cg += line(f, 0, esPrimeP, 100, esPrimeP, "curve shift");
-        const ly = Math.max(M.t + 14, f.y(esPrimeP) - 7);
+        const ly = Math.max(M.t + 14, Math.min(esY - 16, f.y(esPrimeP) - 7));
         lbl += `<text class="clabel shift" x="${f.x(100) - 2}" y="${ly.toFixed(1)}" text-anchor="end">ES′</text>`;
       } else {
         lbl += `<text class="clabel shift" x="${f.x(100) - 2}" y="${M.t + 14}" text-anchor="end">ES′ = ${usd(esPrimeP)} (above axis)</text>`;
@@ -772,7 +774,7 @@ function drawImportWorld(r) {
     }
     if (st.policy === "trq" && r.regime !== "slack") {
       cg += pathL(f, [[0, r.P0], [Om, r.P0], [Om, r.P0 + t], [100, r.P0 + t]], "curve policy");
-      const ly = Math.max(M.t + 14, Math.min(H - M.b - 6, f.y(r.P0 + t) - 7));
+      const ly = Math.max(M.t + 14, Math.min(esY - 16, Math.min(H - M.b - 6, f.y(r.P0 + t) - 7)));
       lbl += `<text class="clabel shift" x="${f.x(100) - 2}" y="${ly.toFixed(1)}" text-anchor="end">ES′ (TRQ)</text>`;
     }
   } else {
@@ -809,11 +811,11 @@ function drawImportWorld(r) {
       g += letter(f, Om / 2, (r.P0 + r.Pd) / 2, "rent", Om, r.dP);
       g += letter(f, (Om + r.Qm) / 2, (r.P0 + r.Pd) / 2, "rev", r.Qm - Om, r.dP);
     }
-    g += letter(f, r.Qm + (r.Q0m - r.Qm) * 0.3, r.P0 + r.dP * 0.3, "b+d", r.Q0m - r.Qm, r.dP);
+    g += letter(f, r.Qm + (r.Q0m - r.Qm) * 0.28, r.P0 + r.dP * 0.36, "b+d", r.Q0m - r.Qm, r.dP);
   }
   if (r.P0 - r.Pf > 1e-6) {
     g += letter(f, r.Qm / 2, (r.P0 + r.Pf) / 2, "e", r.Qm, r.P0 - r.Pf);
-    g += letter(f, r.Qm + (r.Q0m - r.Qm) * 0.3, r.P0 - (r.P0 - r.Pf) * 0.3, "f+g", r.Q0m - r.Qm, r.P0 - r.Pf);
+    g += letter(f, r.Qm + (r.Q0m - r.Qm) * 0.28, r.P0 - (r.P0 - r.Pf) * 0.36, "f+g", r.Q0m - r.Qm, r.P0 - r.Pf);
   }
   const pnames = [{ p: r.P0, name: "Pw" }];
   if (r.dP > 1e-6) pnames.push({ p: r.Pd, name: "Pd" });
@@ -854,7 +856,7 @@ function drawExportHome(r) {
   }
   if (r.P0 - r.Pf > 1e-6) g += letter(f, (r.D1 + r.S1) / 2, (r.P0 + r.Pf) / 2, "e", r.S1 - r.D1, r.P0 - r.Pf);
   const pn = [{ p: r.P0, name: "Pw" }];
-  if (r.dP > 1e-6) pn.push({ p: r.Pd, name: "Pw′+s" });
+  if (r.dP > 1e-6) pn.push({ p: r.Pd, name: r.L ? "Pw′+s" : "Pw+s" });
   if (r.P0 - r.Pf > 1e-6) pn.push({ p: r.Pf, name: "Pw′" });
   s += g + priceTicks(f, pn) + qtyTicks(f, [{ q: r.D0 }, { q: r.D1 }, { q: r.S0 }, { q: r.S1 }]);
   document.getElementById("svg-home").innerHTML = s;
@@ -877,13 +879,14 @@ function drawExportWorld(r) {
   for (const p of new Set([r.P0, r.Pd, r.Pf].map(v => v.toFixed(6)))) g += line(f, 0, +p, EXP.wmax, +p, "guide");
   g += line(f, r.X, 0, r.X, r.Pd, "guide") + line(f, r.X0, 0, r.X0, r.P0, "guide");
   let cg = line(f, 0, 30, 100, 80, "curve");
-  let lbl = `<text class="clabel" x="${f.x(100) - 2}" y="${f.y(80) + 18}" text-anchor="end">ES</text>`;
+  const esY = f.y(80) + 18;
+  let lbl = `<text class="clabel" x="${f.x(100) - 2}" y="${esY.toFixed(1)}" text-anchor="end">ES</text>`;
   const edLabelY = r.L ? f.y(20) + 20 : f.y(r.P0) - 7;
   if (r.L) { cg += line(f, 0, 70, 100, 20, "curve"); lbl += `<text class="clabel" x="${f.x(100) - 4}" y="${edLabelY.toFixed(1)}" text-anchor="end">ED (foreign)</text>`; }
   else { cg += line(f, 0, r.P0, 100, r.P0, "curve"); lbl += `<text class="clabel" x="${f.x(100) - 2}" y="${edLabelY.toFixed(1)}" text-anchor="end">ED (foreign)</text>`; }
   if (st.s > 0) {
     cg += line(f, 0, 30 - st.s, 100, 80 - st.s, "curve shift");
-    let esShiftY = f.y(80 - st.s) + 18;
+    let esShiftY = Math.max(esY + 16, f.y(80 - st.s) + 18);
     if (!r.L && Math.abs(esShiftY - edLabelY) < 16) esShiftY = edLabelY + 18;
     lbl += `<text class="clabel shift" x="${f.x(100) - 2}" y="${esShiftY.toFixed(1)}" text-anchor="end">ES − s</text>`;
   }
@@ -899,7 +902,7 @@ function drawExportWorld(r) {
     g += letter(f, r.X0 + (r.X - r.X0) * 0.67, r.P0 - (r.P0 - r.Pf) * 0.33, "f", r.X - r.X0, r.P0 - r.Pf);
   }
   const pn = [{ p: r.P0, name: "Pw" }];
-  if (r.dP > 1e-6) pn.push({ p: r.Pd, name: "Pw′+s" });
+  if (r.dP > 1e-6) pn.push({ p: r.Pd, name: r.L ? "Pw′+s" : "Pw+s" });
   if (r.P0 - r.Pf > 1e-6) pn.push({ p: r.Pf, name: "Pw′" });
   s += g + priceTicks(f, pn) + qtyTicks(f, [{ q: r.X0 }, { q: r.X }]);
   document.getElementById("svg-world").innerHTML = s;
@@ -1169,7 +1172,7 @@ for (const k of SL) document.getElementById(k).addEventListener("input", e => { 
 document.getElementById("reset").addEventListener("click", () => { stopPlay(); set({ ...DEFAULT, ...PRESETS[LECTURE_FOR[st.policy]] }); });
 
 let raf = null;
-function stopPlay() { if (raf) cancelAnimationFrame(raf); raf = null; document.getElementById("play").textContent = "Sweep the lever from zero"; }
+function stopPlay() { if (raf) cancelAnimationFrame(raf); raf = null; document.getElementById("play").textContent = "Sweep the lever from free trade"; }
 document.getElementById("play").addEventListener("click", () => {
   if (raf) { stopPlay(); return; }
   const ins = instrument(st);
@@ -1295,8 +1298,8 @@ function renderPitfalls() {
      `At ${usd(r2.Pd)}, Qd = 160 − 1.5(${fmt(r2.Pd)}) = ${fmt(r2.Qd1)}, so d = ½(${fmt(r2.Qd0)} − ${fmt(r2.Qd1)})(${fmt(r2.dP)}) = ${usd(r2.d)} and b + d = ${usd(r2.b + r2.d)}. Rounding the base to a whole number moves the deadweight loss and the net-gain verdict. Net gain here: e − (b + d) = ${usd(r2.home)}.`],
     ["Quota rent uses the quota quantity",
      `With imports cut to ${fmt(r3.Qm)}, rent is (${fmt(r3.Pd)} − ${fmt(r3.P0)}) × ${fmt(r3.Qm)} = ${usd(r3.rent)}, not the price gap times the old import volume of ${fmt(r3.Q0m)}. The consumer loss is then ${usd(r3.csLoss)}; check it directly as ½(${fmt(r3.dP)})(${fmt(r3.Qd0)} + ${fmt(r3.Qd1)}).`],
-    ["Under a TRQ, area b on the ED diagram is rent",
-     `The ${fmt(PRESETS.p5.omega)} in-quota units sell at the domestic price ${usd(r5.Pd)} but cost only ${usd(r5.P0)}. The ${usd(r5.rent)} gap goes to whoever holds the import licences, not to consumers. The area under the excess-demand curve is the importing country’s net surplus (consumers plus producers), so the consumers’ own loss is ½(${fmt(r5.dP)})(${fmt(r5.Qd0)} + ${fmt(r5.Qd1)}) = ${usd(r5.csLoss)}.`]
+    ["Under a TRQ, the in-quota rectangle on the ED diagram is rent",
+     `The ${fmt(PRESETS.p5.omega)} in-quota units sell at the domestic price ${usd(r5.Pd)} but cost only ${usd(r5.P0)}. That ${usd(r5.rent)} rectangle (labeled rent inside c here; area b in the lecture slides) goes to whoever holds the import licences, not to consumers. The area under the excess-demand curve is the importing country’s net surplus (consumers plus producers), so the consumers’ own loss is ½(${fmt(r5.dP)})(${fmt(r5.Qd0)} + ${fmt(r5.Qd1)}) = ${usd(r5.csLoss)}.`]
   ];
   document.getElementById("pit-list").innerHTML = items.map(([h, p]) => `<article class="pit"><h3>${h}</h3><p>${p}</p></article>`).join("");
 }
@@ -1345,7 +1348,7 @@ function renderQuiz() {
   });
 }
 
-/* ---------- soybean case (data: UN Comtrade, injected by build_soy_data.py) ---------- */
+/* ---------- soybean case (UN Comtrade HS 1201 snapshot) ---------- */
 const SOY = /*SOYDATA:start*/{"source":"UN Comtrade (comtradeapi.un.org), HS 1201 soya beans. China imports as reported by China; US exports as reported by the United States. Pulled 29 Oct 2026.","gap2017":0.0667,"annual":{"years":[2014,2015,2016,2017,2018,2019,2020,2021,2022,2023,2024],"World":[71.403,81.69,74.093,95.534,88.037,88.513,100.314,95.725,91.081,87.388,105.033],"World_usd":[40.262,34.79,33.981,39.638,38.087,35.342,39.546,53.083,61.236,59.444,52.726],"US":[30.029,28.413,30.011,32.853,16.64,16.944,25.874,31.623,29.533,22.433,22.134],"US_usd":[16.329,12.41,13.764,13.941,7.061,6.682,10.65,16.558,19.108,15.3,12.04],"Brazil":[32.005,40.077,33.909,50.927,66.082,57.675,64.277,58.064,54.394,59.67,74.647],"Brazil_usd":[18.724,16.887,15.552,20.916,28.843,23.0,24.906,33.091,37.321,40.954,36.456],"Argentina":[6.004,9.437,7.044,6.581,1.464,8.791,7.456,3.711,3.65,1.992,4.102],"Argentina_usd":[3.362,3.916,3.231,2.683,0.621,3.577,2.897,2.13,2.427,1.245,2.082]},"monthly":{"months":["2017-01","2017-02","2017-03","2017-04","2017-05","2017-06","2017-07","2017-08","2017-09","2017-10","2017-11","2017-12","2018-01","2018-02","2018-03","2018-04","2018-05","2018-06","2018-07","2018-08","2018-09","2018-10","2018-11","2018-12","2019-01","2019-02","2019-03","2019-04","2019-05","2019-06","2019-07","2019-08","2019-09","2019-10","2019-11","2019-12","2020-01","2020-02","2020-03","2020-04","2020-05","2020-06","2020-07","2020-08","2020-09","2020-10","2020-11","2020-12"],"World":[7.132,5.449,6.211,7.751,9.063,7.072,9.206,7.798,7.498,5.167,8.246,8.571,8.478,5.426,5.664,6.921,9.688,8.699,7.974,9.15,8.01,6.921,5.384,5.723,7.376,4.456,4.916,7.64,7.342,6.462,8.641,9.48,8.195,6.181,8.281,9.542,8.008,5.504,4.278,6.715,9.377,11.159,10.093,9.605,9.789,8.679,9.585,7.523],"World_usd":[3.3205,2.3872,2.7211,3.3959,3.9708,3.0986,4.0335,3.4162,3.2848,2.4058,3.6127,3.9909,3.5523,2.2611,2.3925,2.9728,4.2182,3.8775,3.5418,3.9484,3.4219,3.0109,2.3407,2.5488,3.306,1.9527,2.0107,3.0593,2.8661,2.4298,3.2637,3.6677,3.1818,2.4091,3.3163,3.879,3.2391,2.2412,1.721,2.6222,3.5951,4.2082,3.7817,3.6254,3.7477,3.4744,4.0149,3.2746],"US":[6.318,4.375,4.167,1.738,1.396,0.356,0.455,0.166,0.873,1.176,4.432,5.548,5.814,3.345,3.101,2.419,0.49,0.63,0.308,0.265,0.132,0.067,0,0.069,0.136,0.908,1.511,1.755,0.906,0.615,0.912,1.675,1.73,1.147,2.557,3.093,3.394,2.707,1.712,0.666,0.491,0.268,0.038,0.166,1.168,3.389,6.04,5.834],"US_usd":[2.9416,1.917,1.8258,0.7614,0.6116,0.156,0.1994,0.0729,0.3823,0.5474,1.9418,2.5833,2.4509,1.403,1.3089,1.0353,0.2149,0.2762,0.1366,0.1167,0.0574,0.03,0,0.0314,0.0623,0.3668,0.6058,0.7006,0.3635,0.2426,0.3587,0.6627,0.6698,0.4415,0.9901,1.2177,1.3699,1.0994,0.6935,0.2644,0.1883,0.1069,0.0161,0.0632,0.4577,1.3577,2.5072,2.5261],"Brazil":[0.239,0.673,1.718,5.93,7.501,5.897,6.963,5.615,5.496,2.99,2.642,1.764,2.074,1.746,2.333,4.401,9.124,7.839,7.044,7.946,7.59,6.531,5.069,4.387,4.933,1.986,2.792,5.786,6.353,5.447,6.422,6.684,4.788,3.793,3.859,4.832,2.934,2.205,2.099,5.94,8.862,10.511,8.179,8.149,7.245,4.234,2.743,1.177],"Brazil_usd":[0.1114,0.2949,0.7527,2.598,3.2862,2.5838,3.0506,2.4599,2.4079,1.392,1.1574,0.8214,0.8676,0.7303,1.0011,1.8993,3.9735,3.506,3.1456,3.4336,3.2442,2.8532,2.2143,1.974,2.2247,0.8831,1.1385,2.3166,2.4705,2.03,2.392,2.5698,1.8728,1.496,1.5901,2.0157,1.2016,0.9056,0.8461,2.3181,3.3968,3.9545,3.0613,3.0658,2.7596,1.6991,1.1789,0.5183]},"usx":{"years":[2014,2015,2016,2017,2018,2019,2020,2021,2022,2023,2024],"World":[40.224,48.216,57.852,55.38,46.415,52.388,64.571,53.051,57.332,48.719,52.328],"World_usd":[23.907,18.931,22.885,21.532,17.163,18.724,25.851,27.523,34.49,28.006,24.57],"China":[24.327,27.318,36.051,31.69,8.235,22.576,34.708,27.314,30.396,26.603,27.059],"China_usd":[14.476,10.523,14.203,12.225,3.119,7.989,14.203,14.102,17.872,15.164,12.761]}}/*SOYDATA:end*/;
 const REDUCE = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 function caseSetup() {
@@ -1372,10 +1375,10 @@ function caseSetup() {
     ["3 · Beyond the model", "Trade diverted to Brazil",
      `The tariff hit only US beans. Brazil’s sales to China rose <span class="num">${fmt(brUp, 0)}%</span>, and Brazilian beans, <span class="num">$${fmt(brDiscount17, 0)}/t</span> cheaper than US beans at China’s border in 2017, cost <span class="num">$${fmt(brPremium18, 0)}/t</span> more in 2018. An untaxed third supplier earns a premium, which the two-country model leaves out.`],
     ["4 · Who pays at home", "Buyers in China, taxpayers in the US",
-     `Chinese crushers making feed for pigs and poultry face the higher domestic price Pd, a loss of a + b + c + d. In Washington, the USDA’s Market Facilitation Program paid farmers to offset the damage: domestic support, the topic of Koo &amp; Kennedy ch. 9.`]
+     `Chinese crushers making feed for pigs and poultry faced the higher domestic price Pd, a loss of a + b + c + d. In Washington, the USDA’s Market Facilitation Program paid farmers to offset the damage: domestic support, the topic of Koo &amp; Kennedy ch. 9.`]
   ].map(([k, h, p]) => `<article class="mm"><div class="k">${k}</div><h3>${h}</h3><p>${p}</p></article>`).join("");
 
-  document.getElementById("case-source").textContent = `Source: ${SOY.source} China records beans on arrival, about a month after US loading, so US-reported exports to China (${f1(UX.China[ui(2018)])} Mt in 2018) and China-reported imports from the US (${f1(A.US[ai(2018)])} Mt) differ by the late-2017 shipments that landed in early 2018. In 2017 the two agree closely (${f1(UX.China[ui(2017)])} vs ${f1(A.US[ai(2017)])} Mt). China’s 2017 monthly tonnage series sums to ${fmt(SOY.gap2017 * 100, 0)}% less than its revised annual total (while 2017 monthly USD values match the annual total exactly), so 2017 monthly tonnes understate pre-tariff flows slightly; 2018–2020 monthly values add up exactly to the annual totals.`;
+  document.getElementById("case-source").textContent = `Source: ${SOY.source} China records beans on arrival, about a month after US loading, so US-reported exports to China (${f1(UX.China[ui(2018)])} Mt in 2018) and China-reported imports from the US (${f1(A.US[ai(2018)])} Mt) differ by the late-2017 shipments that landed in early 2018. In 2017 the two agree closely (${f1(UX.China[ui(2017)])} vs ${f1(A.US[ai(2017)])} Mt). China’s 2017 monthly tonnage series sums to ${fmt(SOY.gap2017 * 100, 2)}% less than its revised annual total (while 2017 monthly USD values match the annual total exactly), so 2017 monthly tonnes understate pre-tariff flows slightly; 2018–2020 monthly values add up exactly to the annual totals.`;
 
   /* monthly chart */
   const MW = 960, MH = 300, mm = { l: 54, r: 18, t: 34, b: 34 };
@@ -1446,13 +1449,15 @@ function caseSetup() {
     document.getElementById("flow-year").textContent = y;
     document.getElementById("flow-range").value = y;
     const i = ai(y);
-    const tariff = y === 2018 || y === 2019
-      ? "The 25% tariff is in force."
-      : y === 2020
-        ? "Phase One deal signed (Jan 2020); China grants tariff exclusions to buyers."
-        : y > 2020
-          ? "25% tariff remains on the books, with buyer tariff exclusions continuing."
-          : "No tariff yet.";
+    const tariff = y === 2018
+      ? "China’s 25% tariff on US soybeans took effect 6 July 2018."
+      : y === 2019
+        ? "The 25% tariff was in force all year."
+        : y === 2020
+          ? "Phase One deal signed (15 Jan 2020); China began granting tariff exclusions to buyers."
+          : y > 2020
+            ? "25% tariff remained on the books through 2024, with buyer tariff exclusions continuing."
+            : "No tariff yet.";
     document.getElementById("flow-cap").innerHTML = `<b>${y}.</b> China imported ${f1(A.World[i])} Mt of soybeans: ${f1(A.US[i])} Mt from the United States (${fmt(shareUS(y), 0)}%), ${f1(A.Brazil[i])} Mt from Brazil and ${f1(A.Argentina[i])} Mt from Argentina. ${tariff} Lane width and the number of moving dots scale with tonnes.`;
     if (REDUCE) drawFrame(performance.now());
   }

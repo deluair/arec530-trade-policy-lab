@@ -277,12 +277,21 @@
     return v.toLocaleString("en-US", { maximumFractionDigits: dp, minimumFractionDigits: 0 });
   }
 
+  function fmtUsd(r) {
+    const dp = Math.abs(r - Math.round(r)) < 1e-9 ? 0 : 2;
+    return r.toLocaleString("en-US", { minimumFractionDigits: dp, maximumFractionDigits: 2 });
+  }
+
   function usd(x) {
-    return (x < -5e-10 ? "−$" : "$") + fmt(Math.abs(x));
+    const r = Math.round(Math.abs(x) * 100) / 100;
+    if (r < 1e-9) return "$0";
+    return (x < 0 ? "−$" : "$") + fmtUsd(r);
   }
 
   function signed(x) {
-    return (x > 5e-3 ? "+" : x < -5e-3 ? "−" : "") + "$" + fmt(Math.abs(x));
+    const r = Math.round(Math.abs(x) * 100) / 100;
+    if (r < 1e-9) return "$0";
+    return (x > 0 ? "+$" : "−$") + fmtUsd(r);
   }
 
   function instrument(s) {

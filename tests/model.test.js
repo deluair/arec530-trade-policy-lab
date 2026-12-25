@@ -521,9 +521,14 @@ describe("Practice worksheet & formatting utilities", () => {
   it("fmt, usd, signed, niceTicks (including degenerate spans), instrument, and LECTURE_FOR behave consistently", () => {
     assert.equal(fmt(-1e-12), "0");
     assert.equal(usd(-125), "−$125");
+    assert.equal(usd(437.5), "$437.50");
+    assert.equal(usd(-0.001), "$0");
     assert.equal(signed(125), "+$125");
+    assert.equal(signed(237.5), "+$237.50");
     assert.equal(signed(-125), "−$125");
+    assert.equal(signed(-237.5), "−$237.50");
     assert.equal(signed(0), "$0");
+    assert.equal(signed(-0.004), "$0");
     assert.ok(niceTicks(-100, 150, 5).length >= 3);
     assert.deepEqual(niceTicks(3.3, 3.3, 5), [3.3]);
     assert.ok(niceTicks(50, 0, 5).length >= 2);
