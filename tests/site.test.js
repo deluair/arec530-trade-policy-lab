@@ -133,6 +133,8 @@ describe("End-to-end UI rendering in DOM sandbox", () => {
     const byId = new Map();
     const makeEl = (tag, id = "", attrs = {}) => {
       const listeners = {};
+      let _innerHTML = "";
+      let _textContent = "";
       const el = {
         tagName: tag.toUpperCase(),
         id,
@@ -140,8 +142,10 @@ describe("End-to-end UI rendering in DOM sandbox", () => {
         hidden: false,
         value: "",
         style: {},
-        innerHTML: "",
-        textContent: "",
+        get innerHTML() { return _innerHTML; },
+        set innerHTML(v) { _innerHTML = String(v); _textContent = _innerHTML.replace(/<[^>]+>/g, ""); },
+        get textContent() { return _textContent; },
+        set textContent(v) { _textContent = String(v); },
         attributes: {},
         classList: {
           set: new Set(),
@@ -442,22 +446,37 @@ describe("End-to-end UI rendering in DOM sandbox", () => {
     assert.ok(byId.get("svg-world").innerHTML.includes("ES′ (TRQ) = $100 (above axis)"));
   });
 
-  it("renders verified 2026 primary-source benchmarks panel and loads statutory tariff scenarios", () => {
+  it("renders verified 2026 primary-source benchmarks panel (incl. Part 14 LDC/EU/RMG) and loads statutory tariff scenarios", () => {
     const { byId, makeEl } = bootPage();
     const benchHtml = byId.get("benchmarks-2026").innerHTML;
+    const benchSrcHtml = byId.get("benchmarks-source").innerHTML;
     const benchSrc = byId.get("benchmarks-source").textContent;
 
     assert.ok(!/\bNaN\b|\bundefined\b/.test(benchHtml + " " + benchSrc));
-    for (const token of ["Proclamation 11012", "150-day", "9903.05.26", "$48,001.91M", "$21,092.14M", "103.2", "132.0"]) {
+    for (const token of [
+      "Proclamation 11012", "150-day", "9903.05.26", "$48,001.91M", "$21,092.14M", "103.2", "132.0",
+      "A/RES/81/8", "2029-11-24", "Regulation (EU) 2026/1395", "2032-11-24", "37%", "6%",
+      "2026-01-01", "7,379", "SOR/2023-207", "COULD_NOT_CONFIRM",
+      "12.5%", "$6.67B", "10.37%", "€15.13B", "19.02%"
+    ]) {
       assert.ok(benchHtml.includes(token), `missing verified 2026 benchmark token "${token}"`);
     }
     assert.ok(benchSrc.includes("2026-12-25"), "benchmark source note must state check date");
+    for (const urlFragment of ["docs.un.org/en/A/RES/81/8", "eur-lex.europa.eu", "federalregister.gov", "ec.europa.eu/eurostat", "comtradeapi.un.org"]) {
+      assert.ok(benchSrcHtml.includes(urlFragment), `missing primary URL fragment "${urlFragment}" in benchmark sources`);
+    }
 
-    // Click sec122 (10% ad valorem) and sec301p (20% ad valorem) buttons
+    // Click sec122 (10%), sec301vnm (12.5%), eumfn (12%), and sec301p (20%) scenario buttons
     const host = byId.get("benchmarks-2026");
     host.dispatch("click", { target: makeEl("button", "", { bench: "sec122" }) });
     assert.ok(byId.get("facts").innerHTML.includes("AVE 10%"));
     assert.ok(byId.get("story").textContent.includes("10% ad valorem tariff"));
+
+    host.dispatch("click", { target: makeEl("button", "", { bench: "sec301vnm" }) });
+    assert.ok(byId.get("facts").innerHTML.includes("AVE 12.5%"));
+
+    host.dispatch("click", { target: makeEl("button", "", { bench: "eumfn" }) });
+    assert.ok(byId.get("facts").innerHTML.includes("AVE 12%"));
 
     host.dispatch("click", { target: makeEl("button", "", { bench: "sec301p" }) });
     assert.ok(byId.get("facts").innerHTML.includes("AVE 20%"));

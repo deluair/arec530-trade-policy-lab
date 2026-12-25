@@ -62,50 +62,248 @@
 
   const pos = x => Math.max(0, Number.isFinite(x) ? x : 0);
   const cleanZero = x => (Math.abs(x) < 1e-12 ? 0 : x);
-  const normState = st => Object.assign({}, DEFAULT, st && typeof st === "object" ? st : null);
+  const normState = st => {
+    const out = Object.assign({}, DEFAULT);
+    if (st && typeof st === "object" && !Array.isArray(st)) {
+      for (const k of Object.keys(st)) {
+        if (st[k] !== undefined) out[k] = st[k];
+      }
+    }
+    return out;
+  };
 
-  /* Verified primary-source trade-policy benchmarks (checked 2026-12-25). */
+  /* Verified primary-source trade-policy benchmarks (checked 2026-12-25; incl. Part 14 LDC/RMG pack). */
   const POLICY_BENCHMARKS_2026 = Object.freeze({
     checkedOn: "2026-12-25",
     sec122: Object.freeze({
       proclamation: "Proclamation 11012 (91 FR 9339)",
+      frDoc: "2026-03824",
       relatedOrder: "EO 14389 (91 FR 9437) terminated EO 14257 IEEPA reciprocal tariffs",
       ratePct: 10,
       limitDays: 150,
       effectiveDate: "2026-02-24",
       expiredDate: "2026-07-24",
-      status: "expired"
+      activeOnCheckedDate: false,
+      status: "expired",
+      primaryUrl: "https://www.federalregister.gov/documents/2026/02/25/2026-03824/imposing-a-temporary-import-surcharge-to-address-fundamental-international-payments-problems"
     }),
     sec301Handoff: Object.freeze({
       citation: "USTR 91 FR 47318 (2026-15181) & Pres. Memo 91 FR 47717 (2026-15274)",
+      frDoc: "2026-15181",
       effectiveDate: "2026-07-24",
       economies: 60,
       rateLowPct: 10,
       rateHighPct: 12.5,
       bangladeshRatePct: 10,
+      indiaRatePct: 10,
+      cambodiaRatePct: 10,
+      indonesiaRatePct: 10,
+      vietnamRatePct: 12.5,
+      chinaForcedLaborRatePct: 12.5,
+      bangladeshPre2025MfnPct: 15,
+      bangladeshEstEffectiveStackPct: 25,
+      bangladeshVsVietnamSpreadPp: -2.5,
       bangladeshHts: "9903.05.26",
       trqDurationYears: 3,
       trqPartners: Object.freeze(["Bangladesh", "Cambodia", "Indonesia", "Malaysia"]),
-      status: "active"
+      status: "active",
+      primaryUrl: "https://www.federalregister.gov/documents/2026/07/28/2026-15181/notice-of-actions-in-section-301-investigations-of-acts-policies-and-practices-of-various-economies"
     }),
     sec301Proposed: Object.freeze({
       citation: "USTR 91 FR 78704 (2026-24548) & 91 FR 83074 (2026-25558)",
+      frDocs: Object.freeze({ Bangladesh: "2026-24548", Vietnam: "2026-24545", India: "2026-24550" }),
       economies: 15,
       determinationDates: Object.freeze(["2026-12-03", "2026-12-16"]),
       proposedRateLowPct: 18,
       proposedRateHighPct: 20,
+      bangladeshArtCapPct: 19,
+      vietnamProposedMaxPct: 35,
+      vietnamArtTargetPct: 20,
+      indiaProposedMaxPct: 25,
+      indiaArtTargetPct: 17,
+      netOfExistingSec301: true,
+      inForceOnCheckedDate: false,
       commentsDue: "2027-01-05",
       hearingsStart: "2027-01-25",
-      status: "proposed"
+      status: "proposed",
+      primaryUrl: "https://www.federalregister.gov/documents/2026/12/03/2026-24548/notice-of-determination-and-request-for-comments-concerning-proposed-action-in-the-section-301"
     }),
     usBdArt: Object.freeze({
       citation: "USTR Fact Sheet & Final ART Letter (2026-02-09)",
       signedDate: "2026-02-09",
+      reciprocalCapPct: 19,
       agCommitmentsUsdBn: 3.5,
       agCommodities: Object.freeze(["wheat", "soybeans", "cotton"]),
       ustr2025BilateralUsdBn: 13.7,
       ustr2025UsImportsUsdBn: 9.5,
-      ustr2025UsDeficitUsdBn: 7.1
+      ustr2025UsDeficitUsdBn: 7.1,
+      primaryUrl: "https://ustr.gov/about/policy-offices/press-office/fact-sheets/2026/february/fact-sheet-united-states-and-bangladesh-reach-agreement-reciprocal-trade"
+    }),
+    ldcGraduation: Object.freeze({
+      statusAsOfCheckedDate: "Active LDC (Graduation Deferred)",
+      ungaResolution: "A/RES/81/8",
+      ungaDraftSymbol: "A/81/L.8",
+      ungaAdoptionDate: "2026-10-29",
+      ecosocDecisionDate: "2026-07-21",
+      bgdRequestDate: "2026-02-18",
+      priorResolution: "A/RES/76/8",
+      originalGraduationDate: "2026-11-24",
+      newGraduationDate: "2029-11-24",
+      extensionYears: 3,
+      nepalNewGraduationDate: "2029-11-24",
+      laoPdrGraduatedDate: "2026-11-24",
+      activeUnLdcCount: 43,
+      cdp2026: Object.freeze({
+        report: "E/2026/33",
+        gniPerCapitaUsd: 2921,
+        gniThresholdUsd: 1346,
+        gniMarginPct: 117.01,
+        haiScore: 79.4,
+        haiThreshold: 66.0,
+        haiMarginPts: 13.4,
+        eviScore: 23.7,
+        eviThresholdMax: 32.0,
+        eviBufferBelowMaxPts: 8.3
+      }),
+      wtoMc14: Object.freeze({
+        location: "Yaounde",
+        dates: "2026-03-26 to 2026-03-30",
+        postGradPackageAdopted: false,
+        proposalDoc: "WT/MIN(26)/W/7",
+        standingMc13ExtensionYears: 3,
+        standingMc13Doc: "WT/MIN(24)/34",
+        primaryUrl: "https://www.wto.org/english/thewto_e/minist_e/mc14_e/mc14_e.htm"
+      }),
+      tripsWaiver: Object.freeze({
+        pharmaLdcCeilingDate: "2033-01-01",
+        generalArt66_1LdcCeilingDate: "2034-07-01",
+        priorBangladeshExpiryDate: "2026-11-24",
+        bangladeshEffectiveExpiryDate: "2029-11-24",
+        extraYearsViaDeferral: 3,
+        primaryUrl: "https://www.wto.org/english/tratop_e/trips_e/ldc_e.htm"
+      }),
+      primaryUrl: "https://www.un.org/ldcportal/en/content/bangladesh-graduation-status",
+      resolutionUrl: "https://docs.un.org/en/A/RES/81/8",
+      cdpUrl: "https://policy.desa.un.org/sites/default/files/2026-06/bangladesh-cdp-crisis-assessment.pdf"
+    }),
+    preferenceRegimes: Object.freeze({
+      eu: Object.freeze({
+        regulationId: "Regulation (EU) 2026/1395",
+        adoptedDate: "2026-06-17",
+        effectiveDate: "2027-01-01",
+        endDate: "2036-12-31",
+        ebaTransitionArticle: "Article 17(2)",
+        ebaTransitionYears: 3,
+        priorEbaExpiryDate: "2029-11-24",
+        ebaProjectedExpiryDate: "2032-11-24",
+        ebaApparelDutyPct: 0,
+        ebaApparelRoo: "Single-stage transformation",
+        gspPlusImportShare7_4CapAbolished: true,
+        gspPlusDiversificationThresholdPct: 75,
+        safeguardArticle: "Article 33 & Annex IV point 3",
+        safeguardGspShareThresholdPct: 37,
+        priorSafeguardThresholdPct: 47.2,
+        safeguardExtraEuDeMinimisPct: 6,
+        safeguardAppliesToStandardAndGspPlus: true,
+        safeguardExemptsEba: true,
+        mfnAvgApparelTariffPct: 12,
+        primaryUrl: "https://eur-lex.europa.eu/legal-content/EN/TXT/HTML/?uri=OJ:L_202601395"
+      }),
+      uk: Object.freeze({
+        scheme: "DCTS",
+        comprehensiveTransitionYears: 3,
+        comprehensiveProjectedExpiryDate: "2032-11-24",
+        postTransitionTier: "Enhanced Preferences",
+        enhancedApparelDutyPct: 0,
+        rooLiberalizationEffectiveDate: "2026-01-01",
+        doubleStageRemoved: true,
+        singleStageParityWithLdc: true,
+        asiaCumulationCountries: 18,
+        vietnamOneWayCumulation: true,
+        primaryUrl: "https://www.gov.uk/guidance/preference-tiers-under-the-developing-countries-trading-scheme",
+        rooUrl: "https://www.gov.uk/government/publications/rules-of-origin-under-the-developing-countries-trading-scheme-dcts-are-improving/rules-of-origin-under-the-developing-countries-trading-scheme-dcts-are-improving-july-2025"
+      }),
+      japan: Object.freeze({
+        gspTransitionYears: 3,
+        wtoNotification: "WT/COMTD/N/2/Add.20",
+        gspDfqfCoveragePct: 97.9,
+        gspProjectedExpiryDate: "2032-11-24",
+        epaSignedDate: "2026-02-06",
+        epaDutyFreeLines: 7379,
+        epaDutyFreeSharePct: 97,
+        primaryUrl: "https://www.customs.go.jp/english/c-answer_e/imtsukan/1503_e.htm"
+      }),
+      canada: Object.freeze({
+        regulation: "SOR/2023-207",
+        renewalExpiryDate: "2034-12-31",
+        intendedTransitionYears: 3,
+        statutoryAutomatic: false,
+        singleStageApparelRooEffectiveDate: "2025-01-01",
+        dfqfCoveragePct: 98.5,
+        projectedLdctExpiryDate: "2032-11-24",
+        primaryUrl: "https://gazette.gc.ca/rp-pr/p2/2023/2023-10-25/html/sor-dors207-eng.html"
+      }),
+      australia: Object.freeze({
+        activeLdcDfqfVerified: true,
+        codifiedPostGradTransitionYears: null,
+        status: "COULD_NOT_CONFIRM",
+        primaryUrl: "https://www.abf.gov.au/importing-exporting-and-manufacturing/tariff-classification/current-tariff/schedule-1"
+      })
+    }),
+    rmgDemand2026Ytd: Object.freeze({
+      period: "2026-01 to 2026-10",
+      us: Object.freeze({
+        basis: "HS 61-62 Customs/FOB USD (U.S. Census / UN Comtrade; Oct 2026 release 2026-12-08)",
+        totalFobUsdBn: 64.3568,
+        totalPriorFobUsdBn: 67.2513,
+        totalYoYPct: -4.3,
+        bgdFobUsdBn: 6.6709,
+        bgdPriorFobUsdBn: 6.7946,
+        bgdYoYPct: -1.82,
+        bgdSharePct: 10.37,
+        bgdPriorSharePct: 10.1,
+        bgdOctFobUsdMn: 768.41,
+        bgdOctYoYPct: 21.45,
+        bgdRank: 3,
+        otexaMfaTotalUsdBn: 63.61,
+        otexaMfaBgdUsdBn: 6.92,
+        otexaMfaBgdYoYPct: -2.29,
+        otexaMfaBgdSharePct: 10.88,
+        peers: Object.freeze({
+          VNM: Object.freeze({ fobUsdBn: 14.0567, yoyPct: 0.77, sharePct: 21.84 }),
+          CHN: Object.freeze({ fobUsdBn: 8.2685, yoyPct: -16.56, sharePct: 12.85 }),
+          BGD: Object.freeze({ fobUsdBn: 6.6709, yoyPct: -1.82, sharePct: 10.37 }),
+          KHM: Object.freeze({ fobUsdBn: 4.3369, yoyPct: 5.88, sharePct: 6.74 }),
+          IDN: Object.freeze({ fobUsdBn: 4.1674, yoyPct: 4.28, sharePct: 6.48 }),
+          IND: Object.freeze({ fobUsdBn: 3.4099, yoyPct: -22.97, sharePct: 5.3 })
+        }),
+        primaryUrl: "https://comtradeapi.un.org/public/v1/preview/C/M/HS?reporterCode=842&period=202610&partnerCode=0,50,704,156,699,360,116&cmdCode=61,62&flowCode=M&partner2Code=0&customsCode=C00&motCode=0"
+      }),
+      eu27: Object.freeze({
+        basis: "HS 61-62 Extra-EU27 EUR (Eurostat Comext DS-045409; updated 2026-12-16)",
+        eurostatUpdated: "2026-12-16",
+        totalEurBn: 79.5408,
+        totalPriorEurBn: 82.3192,
+        totalYoYPct: -3.38,
+        bgdEurBn: 15.131,
+        bgdPriorEurBn: 16.6741,
+        bgdHs61KnitEurBn: 9.0795,
+        bgdHs62WovenEurBn: 6.0515,
+        bgdYoYPct: -9.25,
+        bgdSharePct: 19.02,
+        bgdPriorSharePct: 20.26,
+        bgdShareDeltaBps: -124,
+        bgdRank: 2,
+        peers: Object.freeze({
+          CN: Object.freeze({ eurBn: 27.4205, yoyPct: -1.11, sharePct: 34.47 }),
+          BD: Object.freeze({ eurBn: 15.131, yoyPct: -9.25, sharePct: 19.02 }),
+          TR: Object.freeze({ eurBn: 6.5547, yoyPct: -7.46, sharePct: 8.24 }),
+          VN: Object.freeze({ eurBn: 3.9191, yoyPct: 4.94, sharePct: 4.93 }),
+          KH: Object.freeze({ eurBn: 3.8437, yoyPct: 0.78, sharePct: 4.83 }),
+          IN: Object.freeze({ eurBn: 3.6279, yoyPct: -9.61, sharePct: 4.56 })
+        }),
+        primaryUrl: "https://ec.europa.eu/eurostat/api/comext/dissemination/statistics/1.0/data/DS-045409?format=JSON&freq=M&reporter=EU27_2020&flow=1&indicators=VALUE_IN_EUROS&product=61&product=62&partner=EXT_EU27_2020&partner=BD&partner=CN&partner=TR&partner=IN&partner=VN&partner=KH&sinceTimePeriod=2025-01"
+      })
     }),
     epbExports: Object.freeze({
       citation: "Export Promotion Bureau (EPB) Nov 2026 Summary & Country Workbooks",
@@ -136,7 +334,11 @@
       wbRiceThai5Nov2026UsdMt: 512.0,
       wbWheatHrwNov2026UsdMt: 281.0,
       wbCottonCotlookNov2026UsdKg: 1.99,
-      wbReleaseDate: "2026-12-02"
+      wbCottonYoYPct: 19.88,
+      wbReleaseDate: "2026-12-02",
+      eiaBrent2026AvgUsdBbl: 96.44,
+      drewryWciFeuUsd: 4609,
+      hormuzDecTransitDropPct: -96.26
     })
   });
 
@@ -404,12 +606,87 @@
     if (lo > hi) [lo, hi] = [hi, lo];
     const count = Math.max(1, Number.isFinite(n) ? n : 5);
     const span = hi - lo || 1;
+    if (!Number.isFinite(span)) return [0];
     const raw = span / count;
     const mag = Math.pow(10, Math.floor(Math.log10(raw)));
     const step = [1, 2, 2.5, 5, 10].map(k => k * mag).find(s => span / s <= count) || 10 * mag;
+    if (!Number.isFinite(step) || step <= 0) return [cleanZero(+lo.toFixed(10))];
+    const eps = step * 1e-9;
     const out = [];
-    for (let v = Math.ceil((lo - 1e-12) / step) * step; v <= hi + 1e-9; v += step) out.push(cleanZero(+v.toFixed(10)));
+    for (let v = Math.ceil((lo - eps) / step) * step; v <= hi + eps && out.length < 256; v += step) {
+      out.push(cleanZero(+v.toFixed(10)));
+    }
     return out.length ? out : [cleanZero(+lo.toFixed(10))];
+  }
+
+  /**
+   * Computes statutory additive vs. compounded ad valorem tariff stacks with strict input validation.
+   * Supports optional net-of-existing-surcharge caps (e.g., Dec 3, 2026 USTR Section 301 proposals).
+   */
+  function computeTariffStack(baseMfnPct, additionalRatesPct = [], opts = null) {
+    if (!Number.isFinite(baseMfnPct) || baseMfnPct < 0) return null;
+    const extras = Array.isArray(additionalRatesPct) ? additionalRatesPct : [additionalRatesPct];
+    let extraSum = 0;
+    let factor = 1 + baseMfnPct / 100;
+    for (const r of extras) {
+      if (!Number.isFinite(r) || r < 0) return null;
+      extraSum += r;
+      factor *= (1 + r / 100);
+    }
+    const additivePct = cleanZero(baseMfnPct + extraSum);
+    const compoundedPct = cleanZero((factor - 1) * 100);
+    if (!Number.isFinite(additivePct) || !Number.isFinite(compoundedPct)) return null;
+    const result = {
+      baseMfnPct: cleanZero(baseMfnPct),
+      additionalSumPct: cleanZero(extraSum),
+      additivePct,
+      compoundedPct,
+      compoundSpreadPct: cleanZero(compoundedPct - additivePct)
+    };
+    if (opts && opts.netCapPct !== undefined && opts.netCapPct !== null) {
+      if (!Number.isFinite(opts.netCapPct) || opts.netCapPct < 0) return null;
+      const netIncrementalPct = cleanZero(Math.max(0, opts.netCapPct - extraSum));
+      const cappedAdditivePct = cleanZero(baseMfnPct + extraSum + netIncrementalPct);
+      const cappedCompoundedPct = cleanZero((factor * (1 + netIncrementalPct / 100) - 1) * 100);
+      if (!Number.isFinite(cappedAdditivePct) || !Number.isFinite(cappedCompoundedPct)) return null;
+      result.netCapPct = cleanZero(opts.netCapPct);
+      result.netIncrementalPct = netIncrementalPct;
+      result.cappedAdditivePct = cappedAdditivePct;
+      result.cappedCompoundedPct = cappedCompoundedPct;
+    }
+    return result;
+  }
+
+  /**
+   * Evaluates EU Regulation (EU) 2026/1395 Art. 33 & Annex IV pt. 3 automatic textile/apparel safeguard.
+   * Strips Standard GSP and GSP+ when imports exceed 37% of GSP-beneficiary EU imports AND 6% of extra-EU imports;
+   * EBA is exempt through the 3-year post-graduation transition (~2032-11-24 for Bangladesh under A/RES/81/8).
+   */
+  function evaluateEuSafeguard2026(gspSharePct, extraEuSharePct, regime = "GSP+") {
+    if (!Number.isFinite(gspSharePct) || !Number.isFinite(extraEuSharePct)) return null;
+    if (gspSharePct < 0 || gspSharePct > 100 || extraEuSharePct < 0 || extraEuSharePct > 100) return null;
+    const eu = POLICY_BENCHMARKS_2026.preferenceRegimes.eu;
+    const normRegime = String(regime);
+    if (normRegime === "EBA") {
+      return {
+        regime: "EBA",
+        exempt: true,
+        safeguardTriggered: false,
+        effectiveApparelDutyPct: eu.ebaApparelDutyPct,
+        roo: eu.ebaApparelRoo,
+        thresholds: { gspSharePct: eu.safeguardGspShareThresholdPct, extraEuSharePct: eu.safeguardExtraEuDeMinimisPct }
+      };
+    }
+    if (normRegime !== "GSP+" && normRegime !== "Standard GSP") return null;
+    const triggered = gspSharePct > eu.safeguardGspShareThresholdPct && extraEuSharePct > eu.safeguardExtraEuDeMinimisPct;
+    return {
+      regime: normRegime,
+      exempt: false,
+      safeguardTriggered: triggered,
+      effectiveApparelDutyPct: triggered ? eu.mfnAvgApparelTariffPct : (normRegime === "GSP+" ? 0 : null),
+      roo: "Double-stage transformation",
+      thresholds: { gspSharePct: eu.safeguardGspShareThresholdPct, extraEuSharePct: eu.safeguardExtraEuDeMinimisPct }
+    };
   }
 
   /* Home import demand Qm = 140 - 2P (from Qd = 160 - 1.5P, Qs = 20 + 0.5P); foreign excess supply Qx = k + 2P. */
@@ -418,9 +695,21 @@
     const Q0 = Math.min(IMP.ED(0), pos(70 + kNum / 2));
     const P0 = IMP.invED(Q0);
     const tEff = pos(t);
-    const Q1 = pos(Q0 - tEff);
-    const Pf = Q0 <= 1e-9 ? P0 : pos(-kNum / 2 + Q1 / 2);
-    const Pd = IMP.invED(Q1);
+    let Q1, Pf, Pd;
+    if (Q0 <= 1e-9) {
+      Q1 = 0;
+      Pf = P0;
+      Pd = P0;
+    } else if (140 - kNum - 2 * tEff < 0) {
+      // Foreign excess supply exceeds import demand even at Pf = 0; enforce zero world-price floor & exact wedge.
+      Pf = 0;
+      Pd = Math.min(tEff, IMP.pAutarky);
+      Q1 = pos(IMP.ED(Pd));
+    } else {
+      Q1 = pos(70 + kNum / 2 - tEff);
+      Pf = pos(-kNum / 2 + Q1 / 2);
+      Pd = IMP.invED(Q1);
+    }
     const Qd0 = pos(IMP.D(P0)), Qs0 = IMP.S(P0), Qd1 = pos(IMP.D(Pd)), Qs1 = IMP.S(Pd), dP = cleanZero(Pd - P0);
     const b = 0.5 * dP * (Qs1 - Qs0), a = dP * Qs0 + b, d = 0.5 * dP * (Qd0 - Qd1);
     const c = dP * Q1, e = cleanZero((P0 - Pf) * Q1);
@@ -502,6 +791,7 @@
   return {
     IMP, EXP, DEFAULT, PRESETS, LECTURE_FOR, POLICY_BENCHMARKS_2026,
     solveImport, solveExport, solve, optimalPolicy,
+    computeTariffStack, evaluateEuSafeguard2026,
     fmt, usd, signed, instrument, niceTicks,
     solvePractice, PR_VARIANTS, parseNum,
     computeSoyMetrics

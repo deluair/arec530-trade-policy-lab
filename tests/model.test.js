@@ -7,6 +7,7 @@ const model = require("../src/model.js");
 const {
   IMP, EXP, DEFAULT, PRESETS, LECTURE_FOR, POLICY_BENCHMARKS_2026,
   solveImport, solveExport, solve, optimalPolicy,
+  computeTariffStack, evaluateEuSafeguard2026,
   fmt, usd, signed, instrument, niceTicks,
   solvePractice, PR_VARIANTS, parseNum, computeSoyMetrics
 } = model;
@@ -720,5 +721,200 @@ describe("Wave 6B hardening: edge-case resilience, invariants, and 2026 primary 
       assert.ok(large.home > 0 && large.home < 400 / 3, `large-country ${tau}% tariff is below optimal 30.77%`);
       assert.ok(large.world < 0 && small.home < 0);
     }
+  });
+});
+
+describe("Wave 11 Part 14 calibration & core solver edge-case invariants", () => {
+  it("enforces UNGA A/RES/81/8 (2029-11-24) LDC deferral, CDP 2026 margins, cohort, and WTO TRIPS extension", () => {
+    const L = POLICY_BENCHMARKS_2026.ldcGraduation;
+    assert.ok(Object.isFrozen(L) && Object.isFrozen(L.cdp2026) && Object.isFrozen(L.wtoMc14) && Object.isFrozen(L.tripsWaiver));
+    assert.equal(L.ungaResolution, "A/RES/81/8");
+    assert.equal(L.ungaAdoptionDate, "2026-10-29");
+    assert.equal(L.originalGraduationDate, "2026-11-24");
+    assert.equal(L.newGraduationDate, "2029-11-24");
+    assert.equal(L.extensionYears, 3);
+    assert.equal(L.nepalNewGraduationDate, "2029-11-24");
+    assert.equal(L.laoPdrGraduatedDate, "2026-11-24");
+    assert.equal(L.activeUnLdcCount, 43);
+
+    // Re-derive 2026 CDP Report E/2026/33 graduation margins independently
+    const C = L.cdp2026;
+    approx(((C.gniPerCapitaUsd - C.gniThresholdUsd) / C.gniThresholdUsd) * 100, C.gniMarginPct, 0.01);
+    approx(C.haiScore - C.haiThreshold, C.haiMarginPts, 1e-9);
+    approx(C.eviThresholdMax - C.eviScore, C.eviBufferBelowMaxPts, 1e-9);
+    assert.ok(C.gniPerCapitaUsd > C.gniThresholdUsd && C.haiScore > C.haiThreshold && C.eviScore < C.eviThresholdMax);
+
+    // WTO MC14 did not extend post-graduation waivers, so A/RES/81/8 shifts Bangladesh TRIPS expiry to 2029-11-24
+    assert.equal(L.wtoMc14.postGradPackageAdopted, false);
+    assert.equal(L.tripsWaiver.pharmaLdcCeilingDate, "2033-01-01");
+    assert.equal(L.tripsWaiver.generalArt66_1LdcCeilingDate, "2034-07-01");
+    assert.equal(L.tripsWaiver.priorBangladeshExpiryDate, L.originalGraduationDate);
+    assert.equal(L.tripsWaiver.bangladeshEffectiveExpiryDate, L.newGraduationDate);
+    assert.equal(L.tripsWaiver.extraYearsViaDeferral, 3);
+    assert.match(L.primaryUrl, /^https:\/\/www\.un\.org\/ldcportal\//);
+    assert.match(L.resolutionUrl, /^https:\/\/docs\.un\.org\/en\/A\/RES\/81\/8$/);
+  });
+
+  it("enforces EU Reg. (EU) 2026/1395 37%/6% safeguard, UK DCTS 2026 RoO, Japan EPA, Canada LDCT, and Australia null guard", () => {
+    const P = POLICY_BENCHMARKS_2026.preferenceRegimes;
+    assert.ok(Object.isFrozen(P) && Object.isFrozen(P.eu) && Object.isFrozen(P.uk) && Object.isFrozen(P.japan) && Object.isFrozen(P.canada) && Object.isFrozen(P.australia));
+    assert.equal(P.eu.regulationId, "Regulation (EU) 2026/1395");
+    assert.equal(P.eu.ebaProjectedExpiryDate, "2032-11-24");
+    assert.equal(P.eu.gspPlusImportShare7_4CapAbolished, true);
+    assert.equal(P.eu.safeguardGspShareThresholdPct, 37);
+    assert.equal(P.eu.safeguardExtraEuDeMinimisPct, 6);
+    assert.equal(P.eu.mfnAvgApparelTariffPct, 12);
+
+    // evaluateEuSafeguard2026 exact rule invariants
+    const eba = evaluateEuSafeguard2026(50, 19.02, "EBA");
+    assert.equal(eba.exempt, true);
+    assert.equal(eba.safeguardTriggered, false);
+    assert.equal(eba.effectiveApparelDutyPct, 0);
+
+    const gspPlusHit = evaluateEuSafeguard2026(45, 19.02, "GSP+");
+    assert.equal(gspPlusHit.safeguardTriggered, true);
+    assert.equal(gspPlusHit.effectiveApparelDutyPct, 12);
+
+    const stdGspHit = evaluateEuSafeguard2026(37.01, 6.01, "Standard GSP");
+    assert.equal(stdGspHit.safeguardTriggered, true);
+    assert.equal(stdGspHit.effectiveApparelDutyPct, 12);
+
+    // Thresholds require strictly exceeding BOTH 37% GSP share AND 6% extra-EU share
+    assert.equal(evaluateEuSafeguard2026(37, 19.02, "GSP+").safeguardTriggered, false);
+    assert.equal(evaluateEuSafeguard2026(37, 19.02, "GSP+").effectiveApparelDutyPct, 0);
+    assert.equal(evaluateEuSafeguard2026(55, 6, "GSP+").safeguardTriggered, false);
+    assert.equal(evaluateEuSafeguard2026(NaN, 19.02, "GSP+"), null);
+    assert.equal(evaluateEuSafeguard2026(40, -1, "GSP+"), null);
+    assert.equal(evaluateEuSafeguard2026(105, 10, "GSP+"), null);
+    assert.equal(evaluateEuSafeguard2026(40, 10, "UNKNOWN"), null);
+
+    // UK DCTS, Japan EPA, Canada LDCT, and Australia COULD_NOT_CONFIRM (must remain null, never fabricated)
+    assert.equal(P.uk.comprehensiveProjectedExpiryDate, "2032-11-24");
+    assert.equal(P.uk.rooLiberalizationEffectiveDate, "2026-01-01");
+    assert.equal(P.uk.doubleStageRemoved, true);
+    assert.equal(P.uk.asiaCumulationCountries, 18);
+    assert.equal(P.japan.gspTransitionYears, 3);
+    assert.equal(P.japan.epaSignedDate, "2026-02-06");
+    assert.equal(P.japan.epaDutyFreeLines, 7379);
+    assert.equal(P.japan.epaDutyFreeSharePct, 97);
+    assert.equal(P.canada.regulation, "SOR/2023-207");
+    assert.equal(P.canada.statutoryAutomatic, false);
+    assert.equal(P.canada.renewalExpiryDate, "2034-12-31");
+    assert.equal(P.australia.activeLdcDfqfVerified, true);
+    assert.equal(P.australia.codifiedPostGradTransitionYears, null);
+    assert.equal(P.australia.status, "COULD_NOT_CONFIRM");
+  });
+
+  it("enforces active U.S. Sec. 301 (+10% BD vs +12.5% VNM), proposed Dec 3 caps, and tariff-stack compounding bounds", () => {
+    const H = POLICY_BENCHMARKS_2026.sec301Handoff;
+    const PR = POLICY_BENCHMARKS_2026.sec301Proposed;
+    assert.equal(POLICY_BENCHMARKS_2026.sec122.activeOnCheckedDate, false);
+    assert.equal(H.frDoc, "2026-15181");
+    assert.equal(H.bangladeshRatePct, 10);
+    assert.equal(H.indiaRatePct, 10);
+    assert.equal(H.vietnamRatePct, 12.5);
+    assert.equal(H.chinaForcedLaborRatePct, 12.5);
+    approx(H.bangladeshRatePct - H.vietnamRatePct, H.bangladeshVsVietnamSpreadPp, 1e-9);
+    approx(H.bangladeshPre2025MfnPct + H.bangladeshRatePct, H.bangladeshEstEffectiveStackPct, 1e-9);
+    assert.equal(PR.inForceOnCheckedDate, false);
+    assert.equal(PR.netOfExistingSec301, true);
+    assert.equal(PR.proposedRateLowPct, 18);
+    assert.equal(PR.proposedRateHighPct, 20);
+    assert.equal(PR.indiaProposedMaxPct, 25);
+    assert.equal(PR.indiaArtTargetPct, 17);
+    assert.equal(PR.vietnamProposedMaxPct, 35);
+    assert.equal(PR.vietnamArtTargetPct, 20);
+
+    // Statutory HTS additive vs compounded bounds and net-of-existing-Sec-301 cap (no double-counting)
+    const bdActive = computeTariffStack(H.bangladeshPre2025MfnPct, [H.bangladeshRatePct]);
+    approx(bdActive.additivePct, 25, 1e-9);
+    approx(bdActive.compoundedPct, 26.5, 1e-9);
+    approx(bdActive.compoundSpreadPct, 1.5, 1e-9);
+    assert.ok(bdActive.compoundedPct >= bdActive.additivePct);
+
+    const bdProposedNet = computeTariffStack(H.bangladeshPre2025MfnPct, [H.bangladeshRatePct], { netCapPct: PR.proposedRateLowPct });
+    approx(bdProposedNet.netIncrementalPct, 8, 1e-9);
+    approx(bdProposedNet.cappedAdditivePct, 33, 1e-9);
+    assert.ok(bdProposedNet.cappedCompoundedPct > bdProposedNet.cappedAdditivePct);
+
+    const capBelowExisting = computeTariffStack(15, [10], { netCapPct: 8 });
+    approx(capBelowExisting.netIncrementalPct, 0, 1e-9);
+    approx(capBelowExisting.cappedAdditivePct, 25, 1e-9);
+
+    assert.equal(computeTariffStack(NaN, [10]), null);
+    assert.equal(computeTariffStack(15, [-1]), null);
+    assert.equal(computeTariffStack(15, [Infinity]), null);
+    assert.equal(computeTariffStack(15, [10], { netCapPct: -5 }), null);
+
+    // Every calibrated rate (active 10%, VNM 12.5%, EU MFN 12%, BD stack 25%, net proposed 33%) solves cleanly within bounds
+    for (const tau of [H.bangladeshRatePct, H.vietnamRatePct, 12, bdActive.additivePct, bdProposedNet.cappedAdditivePct]) {
+      const r = solveImport({ ...DEFAULT, policy: "tariff", size: "large", tMode: "adval", tau });
+      assert.ok(Number.isFinite(r.home) && Number.isFinite(r.world));
+      assert.ok(r.Qm >= 0 && r.Qm <= r.Q0m && r.Pf <= r.Pd && r.Pd <= IMP.pAutarky);
+      approx(r.ave, tau, 1e-7);
+    }
+  });
+
+  it("reconciles Jan-Oct 2026 U.S. ($6.67B / 10.37%) and EU-27 (EUR 15.13B / 19.02%) HS 61-62 RMG demand shares & bounds", () => {
+    const { us, eu27 } = POLICY_BENCHMARKS_2026.rmgDemand2026Ytd;
+    assert.ok(Object.isFrozen(us) && Object.isFrozen(us.peers) && Object.isFrozen(eu27) && Object.isFrozen(eu27.peers));
+
+    // U.S. HS 61-62 FOB & OTEXA MFA reconciliation
+    approx(((us.totalFobUsdBn / us.totalPriorFobUsdBn) - 1) * 100, us.totalYoYPct, 0.02);
+    approx(((us.bgdFobUsdBn / us.bgdPriorFobUsdBn) - 1) * 100, us.bgdYoYPct, 0.02);
+    approx((us.bgdFobUsdBn / us.totalFobUsdBn) * 100, us.bgdSharePct, 0.02);
+    approx((us.otexaMfaBgdUsdBn / us.otexaMfaTotalUsdBn) * 100, us.otexaMfaBgdSharePct, 0.02);
+    assert.equal(us.bgdRank, 3);
+    assert.ok(us.bgdSharePct > us.bgdPriorSharePct, "Bangladesh gained U.S. apparel market share in Jan-Oct 2026");
+
+    let usPeerShareSum = 0;
+    for (const peer of Object.values(us.peers)) {
+      approx((peer.fobUsdBn / us.totalFobUsdBn) * 100, peer.sharePct, 0.02);
+      usPeerShareSum += peer.sharePct;
+    }
+    assert.ok(usPeerShareSum > 50 && usPeerShareSum < 100, `U.S. top-6 peer share sum out of bounds: ${usPeerShareSum}`);
+
+    // EU-27 Extra-EU HS 61-62 Eurostat Comext reconciliation
+    approx(((eu27.totalEurBn / eu27.totalPriorEurBn) - 1) * 100, eu27.totalYoYPct, 0.02);
+    approx(((eu27.bgdEurBn / eu27.bgdPriorEurBn) - 1) * 100, eu27.bgdYoYPct, 0.02);
+    approx(eu27.bgdHs61KnitEurBn + eu27.bgdHs62WovenEurBn, eu27.bgdEurBn, 1e-4);
+    approx((eu27.bgdEurBn / eu27.totalEurBn) * 100, eu27.bgdSharePct, 0.02);
+    approx((eu27.bgdSharePct - eu27.bgdPriorSharePct) * 100, eu27.bgdShareDeltaBps, 1);
+    assert.equal(eu27.bgdRank, 2);
+
+    let euPeerShareSum = 0;
+    for (const peer of Object.values(eu27.peers)) {
+      approx((peer.eurBn / eu27.totalEurBn) * 100, peer.sharePct, 0.02);
+      euPeerShareSum += peer.sharePct;
+    }
+    assert.ok(euPeerShareSum > 50 && euPeerShareSum < 100, `EU-27 top-6 peer share sum out of bounds: ${euPeerShareSum}`);
+  });
+
+  it("fixes core solver edge-case defects: solvePractice Pf=0 wedge floor, normState undefined keys, and niceTicks tiny/overflow spans", () => {
+    // solvePractice when Pf hits 0 lower bound (k=130, t=10 and k=200, t=10) must preserve exact tariff wedge Pd - Pf = t
+    for (const k of [130, 200]) {
+      const p = solvePractice(k, 10);
+      approx(p.Pf, 0, 1e-9);
+      approx(p.Pd, 10, 1e-9);
+      approx(p.Pd - p.Pf, 10, 1e-9);
+      approx(p.Q1, 120, 1e-9);
+      approx(p.Qd1 - p.Qs1, p.Q1, 1e-9);
+    }
+    const prohFloor = solvePractice(130, 80);
+    approx(prohFloor.Pf, 0, 1e-9);
+    approx(prohFloor.Pd, 70, 1e-9);
+    approx(prohFloor.Q1, 0, 1e-9);
+
+    // normState ignores undefined properties instead of silently corrupting DEFAULT.rentTo or DEFAULT.t
+    const qUndef = solve({ policy: "quota", size: "large", q0: 30, rentTo: undefined });
+    assert.equal(qUndef.rentHome, true);
+    approx(qUndef.home, 125, 1e-9);
+    const tUndef = solve({ policy: "tariff", size: "large", t: undefined });
+    approx(tUndef.home, 125, 1e-9);
+
+    // niceTicks handles sub-1e-11 spans without runaway loops and guards floating-point span overflow
+    const tiny = niceTicks(0, 1e-12, 5);
+    assert.ok(tiny.length >= 1 && tiny.length <= 10 && tiny.every(Number.isFinite));
+    assert.deepEqual(niceTicks(-1e308, 1e308, 5), [0]);
   });
 });
