@@ -625,7 +625,7 @@ footer { padding: 30px 0 40px; color: var(--muted); font-size: .85rem; }
 
 const {
   IMP, EXP, DEFAULT, PRESETS, LECTURE_FOR,
-  solve, fmt, usd, signed, instrument, niceTicks,
+  solve, optimalPolicy, fmt, usd, signed, instrument, niceTicks,
   solvePractice, PR_VARIANTS, parseNum, computeSoyMetrics
 } = window.TradePolicyModel;
 
@@ -761,8 +761,14 @@ function drawImportWorld(r) {
     cg += line(f, 0, r.P0, 100, r.P0, "curve");
     lbl += `<text class="clabel" x="${f.x(100) - 2}" y="${f.y(r.P0) - 7}" text-anchor="end">ES</text>`;
     if (st.policy === "tariff" && r.dP > 1e-6) {
-      cg += line(f, 0, r.Pd, 100, r.Pd, "curve shift");
-      lbl += `<text class="clabel shift" x="${f.x(100) - 2}" y="${f.y(r.Pd) - 7}" text-anchor="end">ES′</text>`;
+      const esPrimeP = st.tMode === "specific" ? r.P0 + st.t : r.P0 * (1 + st.tau / 100);
+      if (esPrimeP <= IMP.pmax) {
+        cg += line(f, 0, esPrimeP, 100, esPrimeP, "curve shift");
+        const ly = Math.max(M.t + 14, f.y(esPrimeP) - 7);
+        lbl += `<text class="clabel shift" x="${f.x(100) - 2}" y="${ly.toFixed(1)}" text-anchor="end">ES′</text>`;
+      } else {
+        lbl += `<text class="clabel shift" x="${f.x(100) - 2}" y="${M.t + 14}" text-anchor="end">ES′ = ${usd(esPrimeP)} (above axis)</text>`;
+      }
     }
     if (st.policy === "trq" && r.regime !== "slack") {
       cg += pathL(f, [[0, r.P0], [Om, r.P0], [Om, r.P0 + t], [100, r.P0 + t]], "curve policy");
@@ -777,7 +783,9 @@ function drawImportWorld(r) {
       cg += line(f, sp[0][0], sp[0][1], sp[1][0], sp[1][1], "curve shift");
       const qLab = Math.max(10, Math.min(100, (IMP.pmax - 4 - sp[0][1]) / ((sp[1][1] - sp[0][1]) / 100)));
       const ly = Math.max(M.t + 14, f.y(sp[0][1] + (sp[1][1] - sp[0][1]) * qLab / 100) - 8);
-      lbl += `<text class="clabel shift" x="${(f.x(qLab) - 6).toFixed(1)}" y="${ly.toFixed(1)}" text-anchor="end">ES′ = ES + tariff</text>`;
+      const tLabel = st.tMode === "specific" ? "ES′ = ES + t" : "ES′ = (1 + τ)ES";
+      const anchorStart = f.x(qLab) < M.l + 125;
+      lbl += `<text class="clabel shift" x="${(f.x(qLab) + (anchorStart ? 6 : -6)).toFixed(1)}" y="${ly.toFixed(1)}"${anchorStart ? "" : ' text-anchor="end"'}>${tLabel}</text>`;
     }
     if (st.policy === "trq" && r.regime !== "slack") {
       cg += pathL(f, [[0, 30], [Om, 30 + Om / 2], [Om, 30 + Om / 2 + t], [100, 80 + t]], "curve policy");
@@ -811,9 +819,9 @@ function drawImportWorld(r) {
   if (r.dP > 1e-6) pnames.push({ p: r.Pd, name: "Pd" });
   if (r.P0 - r.Pf > 1e-6) pnames.push({ p: r.Pf, name: "Pw′" });
   const qs = [{ q: r.Q0m }, { q: r.Qm }];
-  if (st.policy === "trq" && r.regime === "over") qs.push({ q: Om });
+  if (st.policy === "trq" && r.regime === "over" && Om > 0) qs.push({ q: Om });
   s += g + priceTicks(f, pnames) + qtyTicks(f, qs);
-  if (st.policy === "trq" && r.regime === "over") s += `<text class="tick name" x="${f.x(Om)}" y="${H - M.b + 41}" text-anchor="middle">Ω</text>`;
+  if (st.policy === "trq" && r.regime === "over" && Om > 0) s += `<text class="tick name" x="${f.x(Om)}" y="${H - M.b + 41}" text-anchor="middle">Ω</text>`;
   document.getElementById("svg-world").innerHTML = s;
   document.getElementById("cap-world").innerHTML = r.L
     ? `<b>Trade market.</b> Imports fall ${fmt(r.Q0m)} → ${fmt(r.Qm)}. Foreign exporters now receive ${usd(r.Pf)} instead of ${usd(r.P0)}, so they bear ${usd(r.P0 - r.Pf)} of the ${usd(r.Pd - r.Pf)} wedge.`
@@ -857,31 +865,46 @@ function drawExportWorld(r) {
   const f = frame(EXP.wmax, EXP.pmax);
   let s = axes(f, EXP.wmax, EXP.pmax, "X (exports)", "Pw", "world");
   let g = "";
-  if (r.dP > 1e-6) g += poly(f, [[r.X0, r.P0], [r.X, r.P0], [r.X, r.Pd]], "r-bd");
-  if (r.P0 - r.Pf > 1e-6) g += poly(f, [[0, r.Pf], [r.X, r.Pf], [r.X, r.P0], [0, r.P0]], "r-e");
+  if (r.dP > 1e-6) {
+    g += poly(f, [[0, r.P0], [r.X0, r.P0], [r.X, r.Pd], [0, r.Pd]], "r-c");
+    g += poly(f, [[r.X0, r.P0], [r.X, r.P0], [r.X, r.Pd]], "r-bd");
+  }
+  if (r.P0 - r.Pf > 1e-6) {
+    g += poly(f, [[0, r.Pf], [r.X, r.Pf], [r.X0, r.P0], [0, r.P0]], "r-e");
+    g += poly(f, [[r.X0, r.P0], [r.X, r.P0], [r.X, r.Pf]], "r-fg");
+  }
   if (r.dP > 1e-6) g += `<rect class="outline" x="${f.x(0)}" y="${f.y(r.Pd)}" width="${f.x(r.X) - f.x(0)}" height="${f.y(r.Pf) - f.y(r.Pd)}"></rect>`;
   for (const p of new Set([r.P0, r.Pd, r.Pf].map(v => v.toFixed(6)))) g += line(f, 0, +p, EXP.wmax, +p, "guide");
   g += line(f, r.X, 0, r.X, r.Pd, "guide") + line(f, r.X0, 0, r.X0, r.P0, "guide");
   let cg = line(f, 0, 30, 100, 80, "curve");
   let lbl = `<text class="clabel" x="${f.x(100) - 2}" y="${f.y(80) + 18}" text-anchor="end">ES</text>`;
-  if (r.L) { cg += line(f, 0, 70, 100, 20, "curve"); lbl += `<text class="clabel" x="${f.x(100) - 4}" y="${f.y(20) + 20}" text-anchor="end">ED (foreign)</text>`; }
-  else { cg += line(f, 0, r.P0, 100, r.P0, "curve"); lbl += `<text class="clabel" x="${f.x(100) - 2}" y="${f.y(r.P0) + 18}" text-anchor="end">ED (foreign)</text>`; }
+  const edLabelY = r.L ? f.y(20) + 20 : f.y(r.P0) - 7;
+  if (r.L) { cg += line(f, 0, 70, 100, 20, "curve"); lbl += `<text class="clabel" x="${f.x(100) - 4}" y="${edLabelY.toFixed(1)}" text-anchor="end">ED (foreign)</text>`; }
+  else { cg += line(f, 0, r.P0, 100, r.P0, "curve"); lbl += `<text class="clabel" x="${f.x(100) - 2}" y="${edLabelY.toFixed(1)}" text-anchor="end">ED (foreign)</text>`; }
   if (st.s > 0) {
     cg += line(f, 0, 30 - st.s, 100, 80 - st.s, "curve shift");
-    lbl += `<text class="clabel shift" x="${f.x(100) - 2}" y="${f.y(80 - st.s) + 18}" text-anchor="end">ES − s</text>`;
+    let esShiftY = f.y(80 - st.s) + 18;
+    if (!r.L && Math.abs(esShiftY - edLabelY) < 16) esShiftY = edLabelY + 18;
+    lbl += `<text class="clabel shift" x="${f.x(100) - 2}" y="${esShiftY.toFixed(1)}" text-anchor="end">ES − s</text>`;
   }
   g += `<g clip-path="url(#clip-world)">${cg}</g>` + lbl;
   g += `<circle class="dot open" cx="${f.x(r.X0)}" cy="${f.y(r.P0)}" r="4.5"></circle>`;
   if (r.X > r.X0 + 1e-6) g += `<circle class="dot" cx="${f.x(r.X)}" cy="${f.y(r.Pf)}" r="4.5"></circle>`;
-  if (r.dP > 1e-6) g += letter(f, r.X0 + (r.X - r.X0) * 0.67, r.P0 + r.dP * 0.33, "b+d", r.X - r.X0, r.dP);
-  if (r.P0 - r.Pf > 1e-6) g += letter(f, r.X / 2, (r.P0 + r.Pf) / 2, "e", r.X, r.P0 - r.Pf);
+  if (r.dP > 1e-6) {
+    g += letter(f, r.X0 / 2, (r.P0 + r.Pd) / 2, "c", r.X0, r.dP);
+    g += letter(f, r.X0 + (r.X - r.X0) * 0.67, r.P0 + r.dP * 0.33, "b+d", r.X - r.X0, r.dP);
+  }
+  if (r.P0 - r.Pf > 1e-6) {
+    g += letter(f, r.X0 / 2, (r.P0 + r.Pf) / 2, "e−f", r.X0, r.P0 - r.Pf);
+    g += letter(f, r.X0 + (r.X - r.X0) * 0.67, r.P0 - (r.P0 - r.Pf) * 0.33, "f", r.X - r.X0, r.P0 - r.Pf);
+  }
   const pn = [{ p: r.P0, name: "Pw" }];
   if (r.dP > 1e-6) pn.push({ p: r.Pd, name: "Pw′+s" });
   if (r.P0 - r.Pf > 1e-6) pn.push({ p: r.Pf, name: "Pw′" });
   s += g + priceTicks(f, pn) + qtyTicks(f, [{ q: r.X0 }, { q: r.X }]);
   document.getElementById("svg-world").innerHTML = s;
   document.getElementById("cap-world").innerHTML = r.L
-    ? `<b>Trade market.</b> The subsidy shifts export supply down by s. Exports rise ${fmt(r.X0)} → ${fmt(r.X)} and the world price falls ${usd(r.P0)} → ${usd(r.Pf)}; foreign buyers pocket area e.`
+    ? `<b>Trade market.</b> The subsidy shifts export supply down by s. Exports rise ${fmt(r.X0)} → ${fmt(r.X)} and the world price falls ${usd(r.P0)} → ${usd(r.Pf)}; foreign importers gain ${usd(r.foreign)} (e − f) while ${usd(r.f)} (f) is lost on the foreign side.`
     : `<b>Trade market.</b> A small exporter cannot move the world price, so the full subsidy shows up in the home price. Exports rise ${fmt(r.X0)} → ${fmt(r.X)}.`;
 }
 
@@ -893,7 +916,14 @@ function ledger(r) {
     rows.push(["Home producers", "+a", r.psGain]);
     if (st.policy === "tariff") rows.push(["Government (tariff revenue)", r.L ? "+(c+e)" : "+c", r.rev]);
     if (st.policy === "trq") rows.push(["Government (over-quota revenue)", "part of c" + (r.L ? "+e" : ""), r.rev]);
-    if (st.policy !== "tariff") rows.push([`Licence holders, ${r.rentHome ? "home" : "foreign"} (${st.policy === "trq" ? "in-quota rent" : "quota rent"})`, r.rentHome ? (st.policy === "trq" ? "rest of c" + (r.L ? "+e" : "") : (r.L ? "+(c+e)" : "+c")) : "leaves the country", r.rentHome ? r.rent : 0]);
+    if (st.policy !== "tariff") {
+      const rentKind = st.policy === "trq" ? "in-quota rent" : "quota rent";
+      if (r.rentHome) {
+        rows.push([`Licence holders, home (${rentKind})`, st.policy === "trq" ? "rest of c" + (r.L ? "+e" : "") : (r.L ? "+(c+e)" : "+c"), r.rent]);
+      } else {
+        rows.push([`Home share of ${rentKind} (foreign licences)`, `${usd(r.rent)} leaves home`, 0]);
+      }
+    }
     const foreignRent = st.policy !== "tariff" && !r.rentHome;
     const netFormula = !foreignRent
       ? (r.L ? "e − (b+d)" : "−(b+d)")
@@ -908,8 +938,8 @@ function ledger(r) {
     rows.push(["Home producers", "+(a+b+c)", r.psGain]);
     rows.push(["Taxpayers (subsidy bill s·X′)", "−(b+c+d+e)", -r.cost]);
     rows.push(["Net home welfare", r.L ? "−(b+d+e)" : "−(b+d)", r.home, "total"]);
-    rows.push(["Foreign importers", r.L ? "+ cheaper imports" : "0", r.foreign, "sub"]);
-    rows.push(["World", "−deadweight loss", r.world, "sub"]);
+    rows.push(["Foreign importers", r.L ? "+(e−f)" : "0", r.foreign, "sub"]);
+    rows.push(["World", r.L ? "−(b+d+f)" : "−(b+d)", r.world, "sub"]);
   }
   document.querySelector("#ledger tbody").innerHTML = rows.map(([g, f, v, cls]) =>
     `<tr class="${cls || ""}"><td>${g}</td><td class="f">${f}</td><td class="v">${signed(v)}</td></tr>`).join("");
@@ -919,13 +949,16 @@ function ledger(r) {
     facts.push(`Pw ${usd(r.P0)}`, `Pd ${usd(r.Pd)}`);
     if (r.L) facts.push(`Pw′ ${usd(r.Pf)}`);
     facts.push(`imports ${fmt(r.Q0m)} → ${fmt(r.Qm)}`);
+    if (r.Qm > 1e-6 && r.wedge > 1e-6) facts.push(`AVE ${fmt(r.ave, 1)}%`);
+    if (r.L && Number.isFinite(r.esElast)) facts.push(`εES ${fmt(r.esElast, 2)}`);
     if (st.policy === "trq") facts.push({ slack: "TRQ not binding", over: "over-quota tariff binds", atlimit: "access limit binds", prohibitive: "prohibitive TRQ" }[r.regime]);
-    if (st.policy === "quota") facts.push(r.regime === "slack" ? "quota not binding" : "quota binding");
+    if (st.policy === "quota") facts.push(r.regime === "slack" ? "quota not binding" : (r.regime === "prohibitive" ? "import ban (autarky)" : "quota binding"));
     if (st.policy === "tariff" && r.regime === "prohibitive") facts.push("prohibitive tariff");
   } else {
     facts.push(`Pw ${usd(r.P0)}`, `home price ${usd(r.Pd)}`);
     if (r.L) facts.push(`Pw′ ${usd(r.Pf)}`);
     facts.push(`exports ${fmt(r.X0)} → ${fmt(r.X)}`);
+    if (r.wedge > 1e-6 && Number.isFinite(r.subsidyRate)) facts.push(`subsidy ${fmt(r.subsidyRate, 1)}%`);
   }
   document.getElementById("facts").innerHTML = facts.map(x => `<span class="chip">${x}</span>`).join("");
 
@@ -950,9 +983,10 @@ function legendHTML() {
   const grey = "background: color-mix(in srgb, var(--area-fg) 35%, transparent)";
   if (st.policy === "subsidy") return [
     `<span>${sw("", amber)}a: consumers → producers</span>`,
-    `<span>${sw("", blue)}b, d: deadweight loss</span>`,
+    `<span>${sw("", blue)}b, d: home deadweight loss</span>`,
     `<span>${sw("", red)}c: taxpayers → producers</span>`,
-    `<span>${sw("", aqua)}e: gift to foreign buyers (terms of trade)</span>`].join("");
+    `<span>${sw("", aqua)}e−f: foreign importers’ net gain (inside e)</span>`,
+    `<span>${sw("", grey)}f: foreign deadweight loss</span>`].join("");
   const cName = st.policy === "tariff" ? "c: tariff revenue" : st.policy === "quota" ? "c: quota rent" : "c: in-quota rent (cross-hatch) + over-quota revenue";
   return [
     `<span>${sw("", amber)}a: producer surplus gain</span>`,
@@ -977,6 +1011,7 @@ function storyText(r) {
   }
   if (st.policy === "quota") {
     if (r.regime === "slack") return `The quota of ${fmt(st.q0)} is above free-trade imports (${fmt(r.Q0m)}), so it does nothing.`;
+    if (r.regime === "prohibitive") return `Capping imports at 0 units is a complete import ban: the domestic price rises to autarky (${usd(r.Pd)}) and quota rent is $0. ${who}`;
     return `Capping imports at ${fmt(st.q0)} units bids the domestic price up to ${usd(r.Pd)}, the price at which home excess demand equals the quota. ${who} The price gap on each imported unit is quota rent of ${usd(r.rent)}, captured by ${r.rentHome ? "home importers holding the licences" : "foreign exporters (as under a voluntary export restraint), so it is lost to the home country"}.`;
   }
   if (r.regime === "slack") {
@@ -1013,20 +1048,32 @@ function drawWelfare() {
   s += `<text class="axlabel" x="${CW - CM.r}" y="${CH - 6}" text-anchor="end">${ins.label}</text>`;
   const pl = arr => arr.map((v, i) => X(xs[i]).toFixed(1) + "," + Y(v).toFixed(1)).join(" ");
   s += `<polyline class="s2" points="${pl(world)}"></polyline><polyline class="s1" points="${pl(home)}"></polyline>`;
-  // optimum marker
+  // analytical optimum marker
+  const opt = optimalPolicy(st);
   let note = "";
-  let bi = 0; home.forEach((v, i) => { if (v > home[bi]) bi = i; });
-  if (home[bi] > 0.5) {
-    const bx = Math.max(CM.l + 44, Math.min(CW - CM.r - 44, X(xs[bi])));
-    const by = Math.max(CM.t + 10, Y(home[bi]) - 9);
-    s += `<circle class="dot open" cx="${X(xs[bi])}" cy="${Y(home[bi])}" r="4"></circle><text class="tick" x="${bx.toFixed(1)}" y="${by.toFixed(1)}" text-anchor="middle">best ≈ ${ins.unit(xs[bi])}</text>`;
-    note = `Home welfare peaks at about ${ins.unit(xs[bi])} (gain ≈ ${usd(home[bi])}). That is the large country’s optimal policy; the world as a whole still loses.`;
+  if (opt.kind === "interior") {
+    const bx = Math.max(CM.l + 48, Math.min(CW - CM.r - 48, X(opt.x)));
+    const by = Math.max(CM.t + 10, Y(opt.welfare) - 9);
+    s += `<circle class="dot open" cx="${X(opt.x).toFixed(1)}" cy="${Y(opt.welfare).toFixed(1)}" r="4"></circle><text class="tick" x="${bx.toFixed(1)}" y="${by.toFixed(1)}" text-anchor="middle">best = ${ins.unit(opt.x)}</text>`;
+    const extra = st.policy === "tariff" && st.tMode === "adval"
+      ? " — exact inverse-elasticity rule τ* = 1/εES = 4/13"
+      : (st.policy === "trq" && st.rentTo !== "home"
+        ? " even with foreign in-quota licences, because over-quota revenue outweighs leaked rent for Ω < 20"
+        : "");
+    note = `Home welfare peaks at ${ins.unit(opt.x)} (gain ${usd(opt.welfare)})${extra}; the world as a whole still loses.`;
+  } else if (opt.kind === "plateau") {
+    const bx = Math.max(CM.l + 58, Math.min(CW - CM.r - 58, X(opt.x)));
+    const by = Math.max(CM.t + 10, Y(opt.welfare) - 9);
+    s += `<circle class="dot open" cx="${X(opt.x).toFixed(1)}" cy="${Y(opt.welfare).toFixed(1)}" r="4"></circle><text class="tick" x="${bx.toFixed(1)}" y="${by.toFixed(1)}" text-anchor="middle">plateau ≥ ${ins.unit(opt.x)}</text>`;
+    note = `Home welfare plateaus at ${usd(opt.welfare)} for any over-quota tariff ≥ ${ins.unit(opt.x)}, where the access limit Ω = ${fmt(st.omega)} binds (lowering Ω toward 26.67 unlocks the unconstrained optimum of ${usd(400 / 3)}).`;
   } else if (st.policy === "subsidy") {
     note = "Any export subsidy lowers home welfare, and the loss grows with the subsidy.";
   } else if (st.size === "small") {
     note = "For a price taker every restriction lowers home welfare: there is no terms-of-trade gain to offset the deadweight loss.";
-  } else if (st.policy === "trq" && st.omega >= 40) {
+  } else if (opt.kind === "slack") {
     note = "The access limit Ω meets or exceeds free-trade imports (40 units), so the TRQ never binds over this tariff range.";
+  } else if (st.policy === "trq") {
+    note = `With foreign-held in-quota licences and Ω = ${fmt(st.omega)} ≥ 20, leaked rent outweighs any terms-of-trade gain on every binding tariff, so home welfare stays negative.`;
   } else {
     note = "Even for a large country, handing the quota licences to foreign exporters gives away the terms-of-trade gain, so every binding restriction lowers home welfare.";
   }
@@ -1126,8 +1173,12 @@ function stopPlay() { if (raf) cancelAnimationFrame(raf); raf = null; document.g
 document.getElementById("play").addEventListener("click", () => {
   if (raf) { stopPlay(); return; }
   const ins = instrument(st);
-  const target = st[ins.key];
+  const stepSize = ins.key === "s" ? 0.5 : 1;
   const from = ins.key === "q0" ? solve({ ...st, q0: 100 }).Q0m : ins.min;
+  const curVal = st[ins.key];
+  const target = ins.key === "q0"
+    ? (curVal >= from - 1e-9 ? 0 : curVal)
+    : (Math.abs(curVal - from) < 1e-9 ? ins.max : curVal);
   const reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   if (reduce || Math.abs(target - from) < 1e-9) { set({ [ins.key]: target }); return; }
   const t0 = performance.now(), dur = 3200;
@@ -1136,7 +1187,7 @@ document.getElementById("play").addEventListener("click", () => {
     const k = Math.min(1, (now - t0) / dur);
     const ease = 1 - Math.pow(1 - k, 2);
     const v = from + (target - from) * ease;
-    set({ [ins.key]: Math.round(v * 2) / 2 });
+    set({ [ins.key]: Math.round(v / stepSize) * stepSize });
     if (k < 1) raf = requestAnimationFrame(step); else stopPlay();
   };
   raf = requestAnimationFrame(step);
@@ -1174,7 +1225,12 @@ function importSteps(p, r) {
   if (L) out.push(`<b>Terms-of-trade gain e</b> ${m(`= (${fmt(r.P0)} − ${fmt(r.Pf)}) × ${fmt(r.Qm)} = ${usd(r.e)}`)}. Total ${p.policy === "tariff" ? "revenue" : "rent"} ${m(`c + e = ${usd(r.c + r.e)}`)}.`);
   out.push(`<b>Deadweight loss</b> ${m(`b + d = ½(${fmt(r.Qs1 - r.Qs0)})(${dP}) + ½(${fmt(r.Qd0 - r.Qd1)})(${dP}) = ${usd(r.b)} + ${usd(r.d)} = ${usd(r.b + r.d)}`)}.`);
   out.push(`<b>Consumer loss</b> ${m(`a + b + c + d = ${usd(r.csLoss)}`)}. Check: ${m(`½(${dP})(${fmt(r.Qd0)} + ${fmt(r.Qd1)}) = ${usd(r.csLoss)}`)}.${L ? " Area e is not part of it: foreign exporters pay e." : ""}`);
-  const ans = L ? `Net national welfare ${m(`e − (b + d) = ${usd(r.e)} − ${usd(r.b + r.d)} = ${signed(r.home)}`)}: the country is ${r.home > 0 ? "better" : "worse"} off, at the exporting country’s expense.`
+  if (p.policy === "quota" && L) {
+    const foreignRentHome = -(r.b + r.c + r.d);
+    const foreignRentExporters = -r.expLoss + r.rent;
+    out.push(`<b>Licence incidence.</b> Unlike tariff revenue, quota rent (${usd(r.rent)}) goes to whoever holds the licences. If foreign exporters hold them (as under a voluntary export restraint), the entire ${usd(r.rent)} leaves the home country: home net welfare flips from ${signed(r.home)} to ${m(`−(b + c + d) = ${signed(foreignRentHome)}`)}, while foreign welfare flips from ${signed(r.foreign)} to ${signed(foreignRentExporters)}.`);
+  }
+  const ans = L ? `Net national welfare ${m(`e − (b + d) = ${usd(r.e)} − ${usd(r.b + r.d)} = ${signed(r.home)}`)}: the country is ${r.home > 0 ? "better" : "worse"} off${p.policy === "quota" ? " if home importers hold the licences" : ""}, at the exporting country’s expense.`
                 : `Net national welfare ${m(`−(b + d) = ${signed(r.home)}`)}. A small country always loses from the restriction.`;
   return { steps: out, answer: ans };
 }
@@ -1186,8 +1242,8 @@ function exportSteps(p, r) {
   out.push(`<b>Consumers</b> lose ${m(`a + b = ½(${fmt(r.dP)})(${fmt(r.D0)} + ${fmt(r.D1)}) = ${usd(r.csLoss)}`)}.`);
   out.push(`<b>Producers</b> gain ${m(`a + b + c = ½(${fmt(r.dP)})(${fmt(r.S0)} + ${fmt(r.S1)}) = ${usd(r.psGain)}`)}.`);
   out.push(`<b>Taxpayers</b> pay ${m(`s × X′ = ${fmt(p.s)} × ${fmt(r.X)} = ${usd(r.cost)}`)} = b + c + d + e.`);
-  out.push(`<b>Foreign importers</b> gain ${m(`½(${fmt(r.P0 - r.Pf)})(${fmt(r.X0)} + ${fmt(r.X)}) = ${usd(r.foreign)}`)}; foreign producers lose from the lower price (inside that net figure).`);
-  return { steps: out, answer: `Home: ${m(`−(b + d + e) = ${signed(r.home)}`)}. World: ${m(signed(r.world))}. Countries still subsidize because producers gain ${usd(r.psGain)} in concentrated benefits while the cost is spread over taxpayers and consumers.` };
+  out.push(`<b>Foreign importers</b> gain ${m(`e − f = ½(${fmt(r.P0 - r.Pf)})(${fmt(r.X0)} + ${fmt(r.X)}) = ${usd(r.foreign)}`)} (with foreign-side deadweight loss ${m(`f = ${usd(r.f)}`)} inside area ${m(`e = ${usd(r.e)}`)}).`);
+  return { steps: out, answer: `Home: ${m(`−(b + d + e) = ${signed(r.home)}`)}. World: ${m(`−(b + d + f) = ${signed(r.world)}`)}. Countries still subsidize because producers gain ${usd(r.psGain)} in concentrated benefits while the cost is spread over taxpayers and consumers.` };
 }
 
 const PROBLEMS = [
@@ -1319,7 +1375,7 @@ function caseSetup() {
      `Chinese crushers making feed for pigs and poultry face the higher domestic price Pd, a loss of a + b + c + d. In Washington, the USDA’s Market Facilitation Program paid farmers to offset the damage: domestic support, the topic of Koo &amp; Kennedy ch. 9.`]
   ].map(([k, h, p]) => `<article class="mm"><div class="k">${k}</div><h3>${h}</h3><p>${p}</p></article>`).join("");
 
-  document.getElementById("case-source").textContent = `Source: ${SOY.source} China records beans on arrival, about a month after US loading, so US-reported exports to China (${f1(UX.China[ui(2018)])} Mt in 2018) and China-reported imports from the US (${f1(A.US[ai(2018)])} Mt) differ by the late-2017 shipments that landed in early 2018. In 2017 the two agree closely (${f1(UX.China[ui(2017)])} vs ${f1(A.US[ai(2017)])} Mt). China’s 2017 monthly series sums to ${fmt(SOY.gap2017 * 100, 0)}% less than its revised annual total, so the 2017 monthly values understate the pre-tariff flows slightly; 2018–2020 monthly values add up exactly to the annual totals.`;
+  document.getElementById("case-source").textContent = `Source: ${SOY.source} China records beans on arrival, about a month after US loading, so US-reported exports to China (${f1(UX.China[ui(2018)])} Mt in 2018) and China-reported imports from the US (${f1(A.US[ai(2018)])} Mt) differ by the late-2017 shipments that landed in early 2018. In 2017 the two agree closely (${f1(UX.China[ui(2017)])} vs ${f1(A.US[ai(2017)])} Mt). China’s 2017 monthly tonnage series sums to ${fmt(SOY.gap2017 * 100, 0)}% less than its revised annual total (while 2017 monthly USD values match the annual total exactly), so 2017 monthly tonnes understate pre-tariff flows slightly; 2018–2020 monthly values add up exactly to the annual totals.`;
 
   /* monthly chart */
   const MW = 960, MH = 300, mm = { l: 54, r: 18, t: 34, b: 34 };
@@ -1390,7 +1446,13 @@ function caseSetup() {
     document.getElementById("flow-year").textContent = y;
     document.getElementById("flow-range").value = y;
     const i = ai(y);
-    const tariff = y === 2018 || y === 2019 ? "The 25% tariff is in force." : y >= 2020 ? "Phase One deal signed; China grants tariff exclusions to buyers." : "No tariff yet.";
+    const tariff = y === 2018 || y === 2019
+      ? "The 25% tariff is in force."
+      : y === 2020
+        ? "Phase One deal signed (Jan 2020); China grants tariff exclusions to buyers."
+        : y > 2020
+          ? "25% tariff remains on the books, with buyer tariff exclusions continuing."
+          : "No tariff yet.";
     document.getElementById("flow-cap").innerHTML = `<b>${y}.</b> China imported ${f1(A.World[i])} Mt of soybeans: ${f1(A.US[i])} Mt from the United States (${fmt(shareUS(y), 0)}%), ${f1(A.Brazil[i])} Mt from Brazil and ${f1(A.Argentina[i])} Mt from Argentina. ${tariff} Lane width and the number of moving dots scale with tonnes.`;
     if (REDUCE) drawFrame(performance.now());
   }
@@ -1437,7 +1499,7 @@ function caseSetup() {
       ctx.fillStyle = "#13202a"; ctx.font = "600 14px 'IBM Plex Sans', sans-serif"; ctx.textAlign = "center";
       haloText(l.name, nx, ny - r - 9);
       ctx.fillStyle = "#44535e"; ctx.font = "500 12.5px 'IBM Plex Mono', monospace";
-      haloText(fmt(A[l.key][i], 1) + " Mt", nx - 10, ny + r + 17);
+      haloText(fmt(A[l.key][i], 1) + " Mt", nx, ny + r + 17);
     }
     // tariff wall on the US lane
     if (year >= 2018) {
@@ -1491,7 +1553,7 @@ const STAGES = [
     fields: [["Qd0", "Qd at Pw"], ["Qs0", "Qs at Pw"], ["Qd1", "Qd at the tariff price"], ["Qs1", "Qs at the tariff price"]],
     hint: () => `Plug each price into ${m("Qd = 160 − 1.5P")} and ${m("Qs = 20 + 0.5P")}. Check: Qd − Qs must equal the quantity traded.`,
     show: p => [`${m(`Qd = 160 − 1.5(${fmt(p.P0)}) = ${fmt(p.Qd0)}`)}, ${m(`Qs = 20 + 0.5(${fmt(p.P0)}) = ${fmt(p.Qs0)}`)}`, `${m(`Qd′ = 160 − 1.5(${fmt(p.Pd)}) = ${fmt(p.Qd1)}`)}, ${m(`Qs′ = 20 + 0.5(${fmt(p.Pd)}) = ${fmt(p.Qs1)}`)}`] },
-  { tag: "Stage 4 · who wins, who loses", task: "Measure each area, then decide whether China as a whole is better off.",
+  { tag: "Stage 4 · who wins, who loses", task: "Measure each area (enter a–e and consumer loss as positive amounts; sign net welfare + or −), then decide whether China as a whole is better off.",
     fields: [["a", "a = producer gain ($)"], ["b", "b = production DWL ($)"], ["d", "d = consumption DWL ($)"], ["c", "c = revenue paid by Chinese buyers ($)"], ["e", "e = revenue paid by US exporters ($)"], ["cs", "Consumer loss a+b+c+d ($)"], ["net", "Net welfare e − (b+d) ($)"], ["better", "Is China better off?"]],
     hint: () => `Let ΔP = Pd − Pw. ${m("a = ΔP·Qs + ½ΔP(Qs′ − Qs)")}; ${m("b = ½ΔP(Qs′ − Qs)")}; ${m("d = ½ΔP(Qd − Qd′)")}; ${m("c = ΔP·Q<sub>T</sub>′")}; ${m("e = (Pw − Pw′)·Q<sub>T</sub>′")}. Consumer loss excludes e.`,
     show: p => [`ΔP = ${usd(p.dP)}. ${m(`a = ${fmt(p.dP)}×${fmt(p.Qs0)} + ½(${fmt(p.Qs1 - p.Qs0)})(${fmt(p.dP)}) = ${usd(p.a)}`)}`, `${m(`b = ${usd(p.b)}`)}, ${m(`d = ½(${fmt(p.Qd0 - p.Qd1)})(${fmt(p.dP)}) = ${usd(p.d)}`)}`, `${m(`c = ${fmt(p.dP)}×${fmt(p.Q1)} = ${usd(p.c)}`)}, ${m(`e = ${fmt(p.P0 - p.Pf)}×${fmt(p.Q1)} = ${usd(p.e)}`)}`, `${m(`CS loss = ${usd(p.cs)}`)}; ${m(`net = ${usd(p.e)} − ${usd(p.b + p.d)} = ${signed(p.net)}`)}: China is ${p.net > 0 ? "better" : "worse"} off.`] }
@@ -1514,24 +1576,28 @@ function renderPractice() {
     <div class="hint" hidden></div><div class="reveal" hidden></div></article>`).join("");
   document.querySelectorAll("#pr-stages .stage").forEach(el => {
     const sg = STAGES[+el.dataset.stage];
+    const runCheck = () => {
+      for (const [key] of sg.fields) {
+        const inp = document.getElementById("pr-" + key), mk = document.getElementById("mk-" + key);
+        let good;
+        if (key === "better") good = inp.value === pr.better;
+        else { const v = parseNum(inp.value), ans = pr[key]; good = v !== null && Math.abs(v - ans) <= Math.max(0.011, Math.abs(ans) * 0.0005); }
+        const empty = inp.value.trim() === "";
+        inp.classList.toggle("ok", good); inp.classList.toggle("no", !good && !empty);
+        mk.className = "mark " + (good ? "ok" : empty ? "" : "no");
+        mk.textContent = good ? "✓" : empty ? "" : "✗";
+        mk.setAttribute("aria-label", good ? "correct" : empty ? "" : "incorrect");
+      }
+      prScore();
+    };
+    el.addEventListener("keydown", e => {
+      if (e.key === "Enter" && e.target && e.target.tagName === "INPUT") { e.preventDefault(); runCheck(); }
+    });
     el.addEventListener("click", e => {
       const b = e.target.closest("button[data-act]"); if (!b) return;
       if (b.dataset.act === "hint") { const h = el.querySelector(".hint"); h.innerHTML = sg.hint(pr); h.hidden = !h.hidden; }
       if (b.dataset.act === "show") { const r = el.querySelector(".reveal"); r.innerHTML = sg.show(pr).map(x => `<div>${x}</div>`).join(""); r.hidden = !r.hidden; }
-      if (b.dataset.act === "check") {
-        for (const [key] of sg.fields) {
-          const inp = document.getElementById("pr-" + key), mk = document.getElementById("mk-" + key);
-          let good;
-          if (key === "better") good = inp.value === pr.better;
-          else { const v = parseNum(inp.value), ans = pr[key]; good = v !== null && Math.abs(v - ans) <= Math.max(0.011, Math.abs(ans) * 0.0005); }
-          const empty = inp.value.trim() === "";
-          inp.classList.toggle("ok", good); inp.classList.toggle("no", !good && !empty);
-          mk.className = "mark " + (good ? "ok" : empty ? "" : "no");
-          mk.textContent = good ? "✓" : empty ? "" : "✗";
-          mk.setAttribute("aria-label", good ? "correct" : empty ? "" : "incorrect");
-        }
-        prScore();
-      }
+      if (b.dataset.act === "check") runCheck();
     });
   });
   prScore();

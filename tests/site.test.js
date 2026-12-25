@@ -82,7 +82,7 @@ describe("Embedded UN Comtrade HS 1201 soybean dataset integrity", () => {
     }
   });
 
-  it("satisfies partner <= World bounds and monthly-to-annual reconciliation", () => {
+  it("satisfies partner <= World bounds and monthly-to-annual reconciliation (including 2017 USD exact match)", () => {
     const A = soy.annual, MO = soy.monthly;
     for (let i = 0; i < A.years.length; i++) {
       assert.ok(A.US[i] + A.Brazil[i] + A.Argentina[i] <= A.World[i] + 1e-6, `annual partners exceed World in ${A.years[i]}`);
@@ -99,12 +99,17 @@ describe("Embedded UN Comtrade HS 1201 soybean dataset integrity", () => {
       }
     }
     const idx17 = MO.months.map((m, i) => m.startsWith("2017") ? i : -1).filter(i => i >= 0);
+    const ai17 = A.years.indexOf(2017);
     const sum17 = idx17.reduce((s, i) => s + MO.World[i], 0);
-    const gap = 1 - sum17 / A.World[A.years.indexOf(2017)];
-    assert.ok(Math.abs(gap - soy.gap2017) < 1e-3, `2017 gap ${gap} vs declared ${soy.gap2017}`);
+    const gap = 1 - sum17 / A.World[ai17];
+    assert.ok(Math.abs(gap - soy.gap2017) < 1e-3, `2017 tonnage gap ${gap} vs declared ${soy.gap2017}`);
+    for (const col of ["World_usd", "US_usd", "Brazil_usd"]) {
+      const sumUsd = idx17.reduce((s, i) => s + MO[col][i], 0);
+      assert.ok(Math.abs(sumUsd - A[col][ai17]) < 0.01, `2017 ${col} monthly USD sum ${sumUsd} vs annual ${A[col][ai17]}`);
+    }
   });
 
-  it("produces verified headline empirical metrics", () => {
+  it("produces verified headline empirical metrics and H1/H2 2018 tariff break", () => {
     const m = model.computeSoyMetrics(soy);
     assert.equal(Math.round(m.usShare17), 57);
     assert.equal(Math.round(m.seasonDropPct), -99);
@@ -115,6 +120,11 @@ describe("Embedded UN Comtrade HS 1201 soybean dataset integrity", () => {
     assert.equal(Math.round(m.uvDropPct), -6);
     assert.equal(Math.round(m.brDiscount17), 14);
     assert.equal(Math.round(m.brPremium18), 12);
+
+    const MO = soy.monthly;
+    const h1 = MO.months.reduce((s, mo, i) => (mo >= "2018-01" && mo <= "2018-06" ? s + MO.US[i] : s), 0);
+    const h2 = MO.months.reduce((s, mo, i) => (mo >= "2018-07" && mo <= "2018-12" ? s + MO.US[i] : s), 0);
+    assert.ok(h1 / (h1 + h2) > 0.94, "over 94% of 2018 China US soybean imports arrived before the July tariff");
   });
 });
 
@@ -237,12 +247,13 @@ describe("End-to-end UI rendering in DOM sandbox", () => {
     assert.ok(byId.get("svg-welfare").innerHTML.includes("<polyline"));
     assert.ok(byId.get("kpis").innerHTML.includes("57%"));
     assert.ok(byId.get("prob-list").innerHTML.includes("Tariff, large country"));
+    assert.ok(byId.get("prob-list").innerHTML.includes("−$175"), "p4 solution must address foreign-held quota rent incidence");
     assert.ok(byId.get("pit-list").innerHTML.includes("30 in-quota units"));
     assert.ok(byId.get("quiz-list").innerHTML.includes("1."));
     assert.ok(byId.get("pr-stages").innerHTML.includes("Stage 4"));
 
     const checkClean = label => {
-      for (const id of ["svg-home", "svg-world", "svg-welfare", "facts", "story", "wc-note", "verdict"]) {
+      for (const id of ["svg-home", "svg-world", "svg-welfare", "facts", "story", "wc-note", "verdict", "cap-home", "cap-world"]) {
         const text = byId.get(id).innerHTML + " " + byId.get(id).textContent;
         assert.ok(!/\bNaN\b|\bundefined\b|\bInfinity\b/.test(text), `dirty output in #${id} (${label}): ${text}`);
       }
@@ -265,29 +276,59 @@ describe("End-to-end UI rendering in DOM sandbox", () => {
       byId.get(id).dispatch("input", { target: { value: String(val) } });
     };
 
-    /* Regression: large country quota with foreign licence holders must NOT say "price taker" */
+    /* Large country quota with foreign licences: accurate wording and clear rent incidence */
     clickSeg("seg-policy", "quota");
     clickSeg("seg-size", "large");
     clickSeg("seg-rent", "foreign");
     checkClean("large quota foreign rent");
     assert.ok(!/price taker/i.test(byId.get("wc-note").textContent), `large country wrongly called price taker: ${byId.get("wc-note").textContent}`);
+    assert.ok(ledgerTbody.innerHTML.includes("Home share of quota rent (foreign licences)"));
+    assert.ok(ledgerTbody.innerHTML.includes("leaves home"));
 
-    /* Regression: switching back to tariff after foreign rent must NOT show "+ rent" in Foreign exporters row */
+    /* Switching back to tariff after foreign rent must NOT show "+ rent" in Foreign exporters row */
     clickSeg("seg-policy", "tariff");
     checkClean("large tariff after foreign rent");
     assert.ok(!/\+ rent/.test(ledgerTbody.innerHTML), `tariff ledger leaked '+ rent': ${ledgerTbody.innerHTML}`);
 
-    /* Regression: TRQ with foreign rent displays accurate formula (not -(b+c+d)) */
+    /* Large ad valorem tariff at tau = 100% labels ES'=(1+tau)ES cleanly inside plot area */
+    clickSeg("seg-tmode", "adval");
+    setSlider("tau", 100);
+    checkClean("large ad valorem tau=100");
+    assert.ok(byId.get("svg-world").innerHTML.includes("ES′ = (1 + τ)ES"));
+    assert.ok(byId.get("wc-note").textContent.includes("30.77%"), "exact analytical ad valorem optimum expected");
+
+    /* Small prohibitive tariff renders ES' above autarky $70 */
+    clickSeg("seg-size", "small");
+    clickSeg("seg-tmode", "specific");
+    setSlider("pw", 40);
+    setSlider("t", 35);
+    checkClean("small prohibitive tariff");
+    assert.ok(byId.get("facts").innerHTML.includes("prohibitive tariff"));
+    assert.ok(byId.get("svg-world").innerHTML.includes("ES′"));
+
+    /* Large TRQ plateau (Omega=30, home rent) vs foreign-rent interior optimum (Omega=10) */
     clickSeg("seg-policy", "trq");
+    clickSeg("seg-size", "large");
+    clickSeg("seg-rent", "home");
+    setSlider("omega", 30);
+    setSlider("tOver", 15);
+    checkClean("large TRQ plateau");
+    assert.ok(byId.get("wc-note").textContent.includes("plateaus at $125"), `expected plateau note, got: ${byId.get("wc-note").textContent}`);
+
+    clickSeg("seg-rent", "foreign");
+    setSlider("omega", 10);
+    checkClean("large TRQ foreign rent Omega=10");
+    assert.ok(byId.get("wc-note").textContent.includes("$6.67"), `expected interior optimum $6.67 for Omega=10, got: ${byId.get("wc-note").textContent}`);
+
+    /* Small TRQ foreign rent formula check */
     clickSeg("seg-size", "small");
     setSlider("pw", 30);
     setSlider("omega", 30);
     setSlider("tOver", 15);
-    clickSeg("seg-rent", "foreign");
     checkClean("small TRQ foreign rent");
     assert.ok(ledgerTbody.innerHTML.includes("−(b+d) − rent"), `expected TRQ foreign-rent formula, got: ${ledgerTbody.innerHTML}`);
 
-    /* Regression: TRQ prohibitive (Omega=0, tOver=40, pw=50) renders cleanly with prohibitive chip */
+    /* TRQ prohibitive (Omega=0, tOver=40, pw=50) renders cleanly with prohibitive chip */
     setSlider("pw", 50);
     setSlider("omega", 0);
     setSlider("tOver", 40);
@@ -295,7 +336,28 @@ describe("End-to-end UI rendering in DOM sandbox", () => {
     assert.ok(byId.get("facts").innerHTML.includes("prohibitive TRQ"));
     assert.ok(byId.get("facts").innerHTML.includes("Pd $70"));
 
-    /* Regression: SVG text labels stay inside viewBox at extreme slider bounds */
+    /* Export subsidy: exact e-f / f diagram, ledger, and caption */
+    clickSeg("seg-policy", "subsidy");
+    clickSeg("seg-size", "large");
+    setSlider("s", 10);
+    checkClean("large export subsidy");
+    assert.ok(byId.get("svg-world").innerHTML.includes("e−f"), "export trade panel must label e−f");
+    assert.ok(byId.get("svg-world").innerHTML.includes(">f<"), "export trade panel must label foreign DWL f");
+    assert.ok(ledgerTbody.innerHTML.includes("+(e−f)"), "export ledger must show +(e−f)");
+    assert.ok(ledgerTbody.innerHTML.includes("−(b+d+f)"), "export ledger must show −(b+d+f)");
+    assert.ok(!/pocket area e\b/i.test(byId.get("cap-world").innerHTML), "export caption must distinguish e−f from full e");
+
+    /* Small export subsidy extreme (pwx=60, s=20): ED (foreign) and ES - s must not share exact y coordinate */
+    clickSeg("seg-size", "small");
+    setSlider("pwx", 60);
+    setSlider("s", 20);
+    checkClean("small export subsidy extreme");
+    const edM = byId.get("svg-world").innerHTML.match(/y="([^"]+)"[^>]*>ED \(foreign\)</);
+    const esM = byId.get("svg-world").innerHTML.match(/y="([^"]+)"[^>]*>ES − s</);
+    assert.ok(edM && esM, "expected both ED (foreign) and ES − s labels");
+    assert.ok(Math.abs(Number(edM[1]) - Number(esM[1])) >= 15, `label collision at small export extreme: ${edM[1]} vs ${esM[1]}`);
+
+    /* SVG text labels stay inside viewBox at extreme slider bounds */
     const assertSvgTextInBounds = (svgHtml, maxX, maxY, ctx) => {
       for (const m of svgHtml.matchAll(/<text\b[^>]*\bx="([^"]+)"[^>]*\by="([^"]+)"/g)) {
         const x = Number(m[1]), y = Number(m[2]);
@@ -303,6 +365,7 @@ describe("End-to-end UI rendering in DOM sandbox", () => {
         assert.ok(y >= 0 && y <= maxY, `${ctx}: text y=${y} outside [0, ${maxY}]`);
       }
     };
+    clickSeg("seg-policy", "trq");
     setSlider("pw", 60);
     setSlider("omega", 10);
     setSlider("tOver", 40);
@@ -313,5 +376,11 @@ describe("End-to-end UI rendering in DOM sandbox", () => {
     setSlider("q0", 100);
     assertSvgTextInBounds(byId.get("svg-world").innerHTML, 520, 410, "quota q0=100");
     assertSvgTextInBounds(byId.get("svg-welfare").innerHTML, 520, 270, "welfare quota q0=100");
+
+    clickSeg("seg-policy", "tariff");
+    clickSeg("seg-size", "large");
+    clickSeg("seg-tmode", "adval");
+    setSlider("tau", 100);
+    assertSvgTextInBounds(byId.get("svg-world").innerHTML, 520, 410, "large adval tau=100");
   });
 });
